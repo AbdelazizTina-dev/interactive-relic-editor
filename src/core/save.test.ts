@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_RELICS, VESSELS, issues, openSave, settle } from '.'
+import { EFFECTS, MAX_RELICS, VESSELS, issues, openSave, settle } from '.'
 import type { Character, Relic, Slots } from '.'
 import { setU32 } from './bytes'
 import { FAKE_STEAM_ID, SOME_RELICS, fakeSave, handleOf } from './test/fakeSave'
@@ -32,9 +32,11 @@ describe('reading', () => {
   })
 
   it('shows and keeps an effect it does not know', async () => {
-    const relics = [{ id: 102, effects: [7000000, 7999999, 7040200] }]
+    // 7031400 has a name among the game's texts, but in the Daybreak mod it is another effect.
+    const relics = [{ id: 102, effects: [7000000, 7031400, 7040200] }]
     const c = await edit({ relics }, (c) => ({ ...c, murks: 1 }))
-    expect(c.relics[0]!.effects).toEqual([7000000, 7999999, 7040200])
+    expect(c.relics[0]!.effects).toEqual([7000000, 7031400, 7040200])
+    expect(EFFECTS.get(7031400)).toMatchObject({ name: 'Unknown effect 7031400', known: false })
     expect(issues(c.relics[0]!).map((i) => i.kind)).toContain('unknown')
   })
 

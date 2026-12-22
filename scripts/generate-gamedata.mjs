@@ -92,10 +92,6 @@ const effects = [...params].filter(([id]) => id !== 0).map(([id, row]) => [
   poolSets.slice(0, shared).reduce((bits, set, p) => bits | (set.has(id) ? 1 << p : 0), 0),
 ])
 
-/* Names of effects that have a text but no row in the tables. Real saves hold some of these. */
-const textIds = new Set([...params.values()].map((row) => row('attachTextId')))
-const otherNames = [...effectNames].filter(([id]) => !params.has(id) && !textIds.has(id))
-
 const signatures = new Map()
 for (const r of relics.filter((r) => rolled(r.id))) {
   const deep = r.id >= 2000000
@@ -122,7 +118,6 @@ const data = {
   fixedPools: poolSets.slice(shared).map((s) => [...s]),
   signatures: [...signatures.values()],
   vessels,
-  otherNames,
 }
 const lines = Object.entries(data).map(([key, rows]) => `${JSON.stringify(key)}: [\n${rows.map((r) => JSON.stringify(r)).join(',\n')}\n]`)
 writeFileSync(new URL('../src/core/gamedata.json', import.meta.url), `{\n${lines.join(',\n')}\n}\n`)
