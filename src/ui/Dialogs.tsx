@@ -1,0 +1,325 @@
+import { useMemo, useState } from 'react'
+import { COLORS, HEROES, parseLoadouts, relicName, SaveError, UNIQUE_RELICS, VESSELS } from '../core'
+import type { Color, Relic, Slots, UniqueRelic } from '../core'
+import { addUnique, deleteRelics, download, importLoadouts, markWritten, messageOf, newRelic, putBack } from './actions'
+import { Broken, Gem } from './art'
+import { EffectLines, Flag, Modal } from './bits'
+import { isBad, nameOf } from './effects'
+import { compare, plural, relicOf, usesOf } from './loadouts'
+import { set, use, useChar } from './store'
+
+export function Dialogs() {
+  const d = use((s) => s.dialog)
+  if (!d) return null
+  if (d.kind === 'save') return <SaveDialog />
+  if (d.kind === 'new') return <NewDialog />
+  if (d.kind === 'delete') return <DeleteDialog handles={d.handles} />
+  return <LoadoutsDialog text={d.text} />
+}
+
+const words = (r: Relic) => r.effects.map((id, i) => (id ? nameOf(id) + (r.curses[i] ? ` (${nameOf(r.curses[i]!)})` : '') : '')).filter(Boolean)
+
+function SaveDialog() {
+  const file = use((s) => s.file)!
+  const docs = use((s) => s.docs)
+  const char = use((s) => s.char)
+  const [state, setState] = useState<'' | 'busy' | 'done'>('')
+  const [problem, setProblem] = useState('')
+  const [steam, setSteam] = useState(file.save?.steamId ?? '')
+  const all = useMemo(() => Object.values(docs).map((d) => ({ d, x: compare(d.original, d.now) })), [docs])
+  const dirty = all.filter((a) => a.x.count)
+  const total = dirty.reduce((n, a) => n + a.x.count, 0)
+  const touched = dirty.flatMap((a) => [...a.x.added, ...a.x.changed.map((c) => c.now)])
+  const unfinished = Object.values(docs).flatMap((d) => d.now.relics.filter((r) => !r.effects.some(Boolean) && !d.original.relics.includes(r)))
+  const illegal = touched.filter(isBad).length
+  const steamId = file.save?.steamId
+  const resign = !!steamId && steam !== steamId
+  const badSteam = resign && !/^7656\d{13}$/.test(steam)
+  const backupName = file.name.replace(/(\.[^.]*)?$/, `-original-${new Date().toISOString().slice(0, 10)}$1`)
+  const backup = () => file.bytes && download(backupName, file.bytes)
+  const write = async () => {
+    setProblem('')
+    setState('busy')
+    await new Promise((r) => setTimeout(r, 30))
+    try {
+      const out = await file.save!.write(
+        dirty.map((a) => a.d.now),
+        resign ? { steamId: steam } : {},
+      )
+      backup()
+      // Two downloads in the same instant can swallow each other.
+      await new Promise((r) => setTimeout(r, 400))
+      download(file.name, out)
+      markWritten(docs)
+      setState('done')
+    } catch (e) {
+      setProblem(e instanceof SaveError ? e.message : messageOf(e))
+      setState('')
+    }
+  }
+  return (
+    <Modal title={state === 'done' ? 'Your save is ready' : total ? `Save ${plural(total, 'change')}` : 'Nothing changed yet'} className="saving">
+      {state === 'done' ? (
+        <div className="steps">
+          <p>Two files are in your downloads folder:</p>
+          <ul className="files">
+            <li>
+              <code>{file.name}</code> is the edited save. Close the game, then put it in place of the old one. If your browser added a number to the name, remove it.
+            </li>
+            <li>
+              <code>{backupName}</code> is your save exactly as you opened it. Keep it. To go back, rename it to <code>{file.name}</code>.
+            </li>
+          </ul>
+          <p className="fine">
+            Only one arrived? Your browser may have blocked the other.{' '}
+            <button className="link" data-testid="download-backup" onClick={backup}>
+              Download the original again
+            </button>
+          </p>
+        </div>
+      ) : (
+        <>
+          {file.save ? (
+            <div className="deed">
+              <div className="risk" role="note">
+                <Broken />
+                <p>
+                  <b>Playing online with an edited save can get your account banned.</b> The safest way is to play offline.
+                  {illegal > 0 && ` ${plural(illegal, 'relic')} you changed could not exist in the game, which makes it easier to notice.`}
+                </p>
+              </div>
+              {unfinished.length > 0 && <p className="problem">{plural(unfinished.length, 'relic')} without any effect. Give each at least one effect, or delete it, before saving.</p>}
+              <div className="acts">
+                <button className="go" data-testid="download-save" disabled={(!total && !resign) || state === 'busy' || badSteam || unfinished.length > 0} onClick={() => void write()}>
+                  {state === 'busy' ? 'Writing and checking…' : 'Download edited save'}
+                </button>
+                <button data-testid="download-backup" onClick={backup}>
+                  Download the original
+                </button>
+              </div>
+              <p className="fine">The original comes along with the edited save every time, so you can always go back.</p>
+              {problem && (
+                <p className="problem" role="alert">
+                  {problem}
+                </p>
+              )}
+              {steamId && (
+                <details>
+                  <summary>Move this save to another Steam account</summary>
+                  <label>
+                    Steam ID
+                    <input value={steam} inputMode="numeric" maxLength={17} onChange={(e) => setSteam(e.target.value.trim())} />
+                  </label>
+                  <p className="fine">{badSteam ? 'A Steam ID has 17 digits and starts with 7656.' : 'It is also the name of the folder the save lies in. Leave it as it is if you only want to edit relics.'}</p>
+                </details>
+              )}
+            </div>
+          ) : (
+            <p>This is the sample save, so there is no file to write. Open your own save to keep your changes.</p>
+          )}
+          {dirty.map(({ d, x }) => (
+            <div key={d.now.slot} className="diff">
+              {file.characters.length > 1 && <h3>{d.now.name}</h3>}
+              {x.money && (
+                <p>
+                  {d.original.murks !== d.now.murks && `Murk ${d.original.murks.toLocaleString('en')} to ${d.now.murks.toLocaleString('en')}. `}
+                  {d.original.sigs !== d.now.sigs && `Sovereign Sigils ${d.original.sigs.toLocaleString('en')} to ${d.now.sigs.toLocaleString('en')}.`}
+                </p>
+              )}
+              {x.heroes.length > 0 && <p>Loadouts or presets changed for {x.heroes.map((h) => HEROES[h]).join(', ')}.</p>}
+              <ul>
+                {[...x.changed.map((c) => ({ ...c, is: 'changed' })), ...x.added.map((now) => ({ was: null, now, is: 'New' })), ...x.removed.map((was) => ({ was, now: was, is: 'Deleted' }))].slice(0, 200).map(({ was, now, is }) => {
+                  const a = was ? words(was) : []
+                  const b = is === 'Deleted' ? [] : words(now)
+                  return (
+                    <li key={now.handle}>
+                      <span className="nest">
+                        <Gem r={now} />
+                      </span>
+                      <div>
+                        <b>{relicName(now)}</b>
+                        {is !== 'Deleted' && <Flag r={now} />}
+                        {b.map((t) => (
+                          <p key={t} className={a.includes(t) ? '' : 'add'}>
+                            {t}
+                          </p>
+                        ))}
+                        {a
+                          .filter((t) => !b.includes(t))
+                          .map((t) => (
+                            <p key={t} className="gone">
+                              <s>{t}</s>
+                            </p>
+                          ))}
+                      </div>
+                      {was && d.now.slot === char ? <button onClick={() => putBack(was)}>Put back</button> : <span className="hint">{is === 'changed' ? '' : is}</span>}
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          ))}
+        </>
+      )}
+    </Modal>
+  )
+}
+
+const asRelic = (u: UniqueRelic): Relic => ({ ...u, handle: 0, favorite: false })
+function NewDialog() {
+  const c = useChar()
+  const [deep, setDeep] = useState(false)
+  const [q, setQ] = useState('')
+  const owned = useMemo(() => new Set(c.relics.map((r) => r.itemId)), [c.relics])
+  const found = UNIQUE_RELICS.filter((u) => !q || [u.name, ...u.effects.filter(Boolean).map(nameOf)].join('\n').toLowerCase().includes(q.toLowerCase()))
+  return (
+    <Modal title="New relic" className="making">
+      <div className="depth" role="group" aria-label="Kind">
+        <button aria-pressed={!deep} onClick={() => setDeep(false)}>
+          Normal
+        </button>
+        <button aria-pressed={deep} onClick={() => setDeep(true)}>
+          Deep, with curses
+        </button>
+      </div>
+      <div className="four">
+        {([0, 1, 2, 3] as Color[]).map((k) => (
+          <button key={k} onClick={() => newRelic(k, deep)}>
+            <Gem r={{ handle: 0, itemId: 0, color: k, deep, effects: [7000000, 7000000, 0], curses: [0, 0, 0], favorite: false }} />
+            {COLORS[k]}
+          </button>
+        ))}
+      </div>
+      {UNIQUE_RELICS.length > 0 && (
+        <details>
+          <summary>Unique relics from bosses and shops</summary>
+          <p className="fine">The game gives out one of each. Having one you have not earned, or a second copy, is easy to notice online.</p>
+          <input type="search" value={q} placeholder="Find by name or effect" aria-label="Find a unique relic" onChange={(e) => setQ(e.target.value)} />
+          <ul>
+            {found.map((u) => (
+              <li key={u.itemId}>
+                <span className="nest">
+                  <Gem r={asRelic(u)} />
+                </span>
+                <div>
+                  <b>{u.name}</b>
+                  <ul>
+                    <EffectLines r={asRelic(u)} />
+                  </ul>
+                </div>
+                {owned.has(u.itemId) ? <span className="hint">Owned</span> : <button onClick={() => addUnique(u)}>Add</button>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </Modal>
+  )
+}
+
+function DeleteDialog({ handles }: { handles: number[] }) {
+  const c = useChar()
+  const u = usesOf(c)
+  const inUse = handles.filter((h) => u.has(h))
+  const gone = new Set(handles)
+  const lost = c.heroes.flatMap((h) => h.presets.filter((p) => p.slots.every((id) => !id || gone.has(id))).map((p) => p.name))
+  return (
+    <Modal title={`Delete ${plural(handles.length, 'relic')}?`}>
+      <p>{handles.length === 1 ? 'It is in use:' : `${inUse.length} of them are in use:`}</p>
+      <ul className="plain">
+        {inUse.slice(0, 8).map((h) => {
+          const x = u.get(h)!
+          return (
+            <li key={h}>
+              {relicName(relicOf(c, h)!)}: {[...x.heroes.map((i) => HEROES[i]), ...x.presets.map((p) => `preset “${p}”`)].join(', ')}
+            </li>
+          )
+        })}
+        {inUse.length > 8 && <li>and {inUse.length - 8} more</li>}
+      </ul>
+      <p>
+        Deleting leaves those slots empty.{lost.length > 0 && ` ${lost.map((n) => `“${n}”`).join(', ')} would have no relics left and goes too.`} You can undo it until you close the save.
+      </p>
+      <div className="acts">
+        <button className="go" onClick={() => deleteRelics(handles)}>
+          Delete
+        </button>
+        <button onClick={() => set({ dialog: null })}>Keep</button>
+      </div>
+    </Modal>
+  )
+}
+
+function LoadoutsDialog({ text }: { text: string }) {
+  const c = useChar()
+  const data = useMemo(() => {
+    try {
+      return { file: parseLoadouts(text), error: '' }
+    } catch (e) {
+      return { file: null, error: e instanceof Error ? e.message : 'That file could not be read.' }
+    }
+  }, [text])
+  const [off, setOff] = useState<ReadonlySet<string>>(new Set())
+  if (!data.file)
+    return (
+      <Modal title="This file cannot be imported">
+        <p>{data.error}</p>
+      </Modal>
+    )
+  const f = data.file
+  const vessels = (Object.entries(f.loadouts) as unknown as [string, Slots][]).filter(([, l]) => l.some(Boolean)).map(([v, l]) => ({ id: +v, l }))
+  const usable = (v: number) => c.vessels.includes(v) && !!c.heroes[f.hero]!.loadouts[v]
+  const bad = f.relics.filter(isBad).length
+  const box = (key: string, label: string, vessel: number) => (
+    <label key={key}>
+      <input
+        type="checkbox"
+        checked={usable(vessel) && !off.has(key)}
+        disabled={!usable(vessel)}
+        onChange={() => {
+          const n = new Set(off)
+          if (!n.delete(key)) n.add(key)
+          setOff(n)
+        }}
+      />
+      {label}
+      {!usable(vessel) && <span className="hint"> (vessel not unlocked)</span>}
+    </label>
+  )
+  const on = (key: string, vessel: number) => usable(vessel) && !off.has(key)
+  return (
+    <Modal title={`Import loadouts for ${HEROES[f.hero]}`}>
+      {bad > 0 && (
+        <p className="problem">
+          {plural(bad, 'relic')} in this file {bad === 1 ? 'is' : 'are'} illegal.
+        </p>
+      )}
+      <fieldset>
+        <legend>Vessels, replacing what they hold now</legend>
+        {vessels.map((v) => box(`v${v.id}`, VESSELS.get(v.id)?.name ?? `Vessel ${v.id}`, v.id))}
+        {!vessels.length && <p className="dim">None</p>}
+      </fieldset>
+      <fieldset>
+        <legend>Presets, added to yours</legend>
+        {f.presets.map((p) => box(`p${p.key}`, p.name, p.vessel))}
+        {!f.presets.length && <p className="dim">None</p>}
+      </fieldset>
+      <p className="fine">Relics you do not own yet are added to your collection.</p>
+      <div className="acts">
+        <button
+          className="go"
+          onClick={() =>
+            importLoadouts(
+              f.hero,
+              f.relics,
+              vessels.filter((v) => on(`v${v.id}`, v.id)).map((v) => [v.id, v.l]),
+              f.presets.filter((p) => on(`p${p.key}`, p.vessel)),
+            )
+          }
+        >
+          Import
+        </button>
+      </div>
+    </Modal>
+  )
+}
