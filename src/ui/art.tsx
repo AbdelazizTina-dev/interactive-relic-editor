@@ -46,7 +46,7 @@ export function relicPicture(r: Relic): string {
   const n = sizeOf(r)
   if (!n) return file(r.deep ? 'empty-deep' : 'empty')
   const icon = iconOf(r.itemId)
-  const own = pictures[`${icon}-${r.color}`] ?? pictures[icon]
+  const own = pictures[`${icon}-${r.color}`] ?? pictures[icon] ?? (icon ? pictures.default : undefined)
   if (own) return `${import.meta.env.BASE_URL}art/${own}`
   const shape = ['', r.itemId % 4 ? 'seed' : 'cluster', 'egg', r.itemId % 2 ? 'swirl' : 'shard'][n]
   return file(`${shape}-${HUES[r.color]}${r.deep ? '-deep' : ''}`)
@@ -162,7 +162,12 @@ export const Star = () => (
   </svg>
 )
 
-/** Fetches the common relic pictures early, so that nothing pops in while editing. */
-export function preloadArt() {
-  for (const s of ['seed', 'cluster', 'egg', 'swirl', 'shard']) for (const h of HUES) for (const d of ['', '-deep']) new Image().src = file(`${s}-${h}${d}`)
+/** Fetches the pictures of these relics when the browser has time, so that nothing pops in while scrolling. */
+export function preloadArt(relics: Relic[]) {
+  const all = [...new Set(relics.map(relicPicture))]
+  const next = () => {
+    for (const src of all.splice(0, 6)) new Image().src = src
+    if (all.length) setTimeout(next, 120)
+  }
+  setTimeout(next, 600)
 }

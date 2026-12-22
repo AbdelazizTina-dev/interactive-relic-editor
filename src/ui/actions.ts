@@ -1,6 +1,7 @@
 /* Everything a click, a key or a drop can do. Each action makes a changed copy of the character. */
 import { COLORS, HEROES, MAX_PRESETS, MAX_PRESET_NAME, openSave, relicName, SaveError, settle } from '../core'
 import type { Character, Color, Hero, Relic, Slots, UniqueRelic } from '../core'
+import { preloadArt } from './art'
 import { isCurse, nameOf, nextGap, withEffect } from './effects'
 import { $, finePointer, flash, land, scrollTo, shake, startFrom, wide } from './flight'
 import { colorBlocks, colorWord, plural, refusal, relicOf, sameRelic, slotsOf, usesOf, withoutRelics } from './loadouts'
@@ -51,7 +52,10 @@ export function say(text: string, canUndo = false) {
 }
 
 /* ---------- opening and closing saves ---------- */
-const docsOf = (list: Character[]) => Object.fromEntries(list.map((c) => [c.slot, { original: c, now: c, past: [], future: [], written: c } satisfies Doc]))
+const docsOf = (list: Character[]) => {
+  preloadArt(list.flatMap((c) => c.relics))
+  return Object.fromEntries(list.map((c) => [c.slot, { original: c, now: c, past: [], future: [], written: c } satisfies Doc]))
+}
 
 export async function openFile(file: File): Promise<string> {
   if (file.size > 64 * 1024 * 1024) return 'That file is far too large to be a Nightreign save.'

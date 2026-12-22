@@ -1,7 +1,7 @@
 import { Component, useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { back, clearSlot, closeFile, equipHeld, focusRelic, fromHash, openSlot, redo, toggleMid, turn, undo, unequip, unsaved, want } from './actions'
-import { Goblet, preloadArt } from './art'
+import { Goblet } from './art'
 import { Key } from './bits'
 import { Dialogs } from './Dialogs'
 import { cancelDrag, listenForDrags } from './drag'
@@ -24,7 +24,6 @@ export function App() {
     addEventListener('beforeunload', leave)
     document.addEventListener('keydown', onKey)
     fromHash()
-    preloadArt()
     return () => {
       stop()
       removeEventListener('hashchange', fromHash)
