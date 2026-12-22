@@ -156,8 +156,8 @@ async function again(img: ImageBitmap, worker: Worker, relics: ShotRelic[]) {
     // Both looks have to agree on the number behind the name.
     const end = data.blocks?.at(-1)?.paragraphs.at(-1)?.lines.at(-1)?.words.at(-1)?.bbox
     if (was.id && now?.id === was.id && plainOne(was.id) && end && inked(strip, end.x1 + h * k * 0.25, y - top, h, k)) return { ...was, sure: false }
-    if (was.sure && was.id) return now?.id === was.id ? was : { ...was, sure: false }
-    if (now && (now.sure || !was.id)) return now
+    if (was.sure && was.id) return now?.id === was.id && now.sure ? was : { ...was, sure: false }
+    if (now && (now.sure || !was.id)) return was.loose ? { ...now, sure: false, loose: true } : now
     return !was.id && data.confidence > 45 && letters((data.text.match(/[a-z]{4,}/gi) ?? []).join('')) > 7 ? { ...was, sure: false, text: data.text.trim() } : was
   }
   for (const r of relics) {
@@ -180,7 +180,7 @@ function tidy(found: { text: string; bbox: Bbox; baseline: { y0: number; y1: num
   const h = usual[Math.floor(usual.length * 0.3)] ?? 0
   const out: typeof all = []
   for (const l of all.sort((a, b) => a.x - b.x)) {
-    if (l.h > h * 0.6 && l.h < h * 1.9) [l.y, l.h] = [l.base - h, h]
+    if (letters(l.text) > 11 || (l.h > h * 0.6 && l.h < h * 1.9)) [l.y, l.h] = [l.base - h, h]
     // One line read as two pieces.
     const left = out.find((o) => Math.abs(o.y - l.y) < h * 0.4 && l.x > o.end - h && l.x - o.end < h * 1.5 && letters(o.text) > 2 && letters(l.text) > 2)
     if (left) [left.text, left.end] = [`${left.text} ${l.text}`, l.end]

@@ -15,6 +15,8 @@ export interface Read {
   sure: boolean
   text: string
   line: Line | null
+  /** The text may be right, but it could belong to another relic. */
+  loose?: boolean
 }
 export interface ShotRelic {
   /** 0 to 5: the loadout slot it belongs in. */
@@ -191,7 +193,7 @@ function columns(found: Found[]): Found[][] {
     const rows = c.sort((a, b) => a.line.y - b.line.y)
     return rows.filter((f, i) => {
       const above = rows.slice(0, i).findLast((o) => !o.name.curse)
-      if (f.name.curse || !above || f.line.y - above.line.y > Math.min(f.line.h, above.line.h) * 2.4) return true
+      if (f.name.curse || !above || f.line.y - above.line.y > Math.min(f.line.h, above.line.h) * 2.4 || (f.sure && f.name.key.length > 9)) return true
       above.sure = false
       return false
     })
@@ -209,6 +211,8 @@ interface Anchor {
   pitch: number
 }
 const ritualLabel = (l: Line): Anchor => ({ y: l.y, below: 2.93, pitch: RITUAL })
+/** On the status screen every relic has its own label. */
+const statusLabel = (l: Line, n: number): Anchor => ({ y: l.y, below: 0.61 - ((n - 1) % 3) * 3.63, pitch: 3.63 })
 const presetTitle = (l: Line): Anchor => ({ y: l.y, below: 1.04, pitch: PRESET })
 /** Where the relics of a page stand. */
 interface Grid {
@@ -240,7 +244,7 @@ function fit(rows: Found[], h: number, pitches: number[], anchor: Anchor | null,
   const tries = new Map<string, Try>()
   const test = (top: number, step: number, pitch: number) => {
     if (step < h * 2.9 || step > h * 5.4) return
-    const anchored = !!anchor && pitch === anchor.pitch && Math.abs((top - anchor.y) / step - anchor.below) < 0.3
+    const anchored = !!anchor && Math.abs(pitch - anchor.pitch) < 0.1 && Math.abs((top - anchor.y) / step - anchor.below) < 0.3
     // Another page beside this one has the same places.
     const alike = !!other && pitch === other.pitch && Math.abs(top - other.top) < step * 0.35 && Math.abs(step / other.step - 1) < 0.06
     let cost = (anchored ? -1 : 0) - (alike ? 1.5 : 0)
@@ -272,7 +276,7 @@ function fit(rows: Found[], h: number, pitches: number[], anchor: Anchor | null,
             const step = (y[j]! - y[i]!) / (place(b) - place(a))
             test(y[i]! - place(a) * step, step, pitch)
           }
-if (anchor?.pitch === pitch) for (let a = 0; a < 9; a++) {
+if (anchor && Math.abs(pitch - anchor.pitch) < 0.1) for (let a = 0; a < 9; a++) {
         const step = (y[i]! - anchor.y) / (anchor.below + place(a))
         test(y[i]! - place(a) * step, step, pitch)
       }
@@ -370,8 +374,9 @@ export function relicsIn(lines: Line[]): ShotRelic[] {
     const singles = mine.filter((l) => !byLabels.flat().includes(l))
     for (const main of pagesOf(rest.filter((f) => !f.name.curse), h)) {
       const title = lines.filter((l) => /all\s+presets/i.test(l.text) && l.x < x && l.y < main[0]!.line.y).sort((a, b) => Math.abs(b.x - a.x) > h * 9 ? b.x - a.x : b.y - a.y)[0]
-      const label = singles.filter(({ l }) => l.y < main[0]!.line.y).at(-1) ?? null
-      const { blocks, loose, anchored, grid } = fit(main, h, pitches, label ? ritualLabel(label.l) : title ? presetTitle(title) : null, grids.find((g) => Math.abs(g.top - main[0]!.line.y) < g.step * 9.5) ?? null)
+      const label = singles.filter(({ l }) => l.y < main.at(-1)!.line.y).at(-1) ?? null
+      const beneath = !!label && main.some((f) => f.line.y > label.l.y && f.line.y - label.l.y < h * 4)
+      const { blocks, loose, anchored, grid } = fit(main, h, pitches, label ? (beneath ? statusLabel(label.l, label.n) : ritualLabel(label.l)) : title ? presetTitle(title) : null, grids.find((g) => Math.abs(g.top - main[0]!.line.y) < g.step * 9.5) ?? null)
       if (grid) grids.push(grid)
       const from = label && label.n > 3 ? 3 : 0
       for (const [i, one] of blocks.entries()) {
@@ -381,7 +386,7 @@ export function relicsIn(lines: Line[]): ShotRelic[] {
         // One relic alone, as when only the chosen one is described, has the slot of the label.
         const slot = !label ? null : anchored || blocks.length > 1 ? from + one.nth : label.n - 1
         // The ritual screen shows the relics in a row under the label.
-        const art = anchored && label ? { x: label!.l.x + (0.77 + 1.704 * (from + one.nth)) * one.step, y: label!.l.y + label!.l.h / 2 + 1.18 * one.step, size: 0.6 * one.step } : undefined
+        const art = anchored && label && !beneath ? { x: label!.l.x + (0.77 + 1.704 * (from + one.nth)) * one.step, y: label!.l.y + label!.l.h / 2 + 1.18 * one.step, size: 0.6 * one.step } : undefined
         groups.push({ ...one, rows: [...one.rows, ...curses].sort((a, b) => a.line.y - b.line.y), slot, page, x, h, loose, ...(art && { art }) })
       }
       page++
@@ -412,7 +417,10 @@ export function relicsIn(lines: Line[]): ShotRelic[] {
     pageDeep.set(p, says(/dep\w*\s+relics/i) || rows.some((f) => f.name.curse) || only(true) || named?.deep ? true : only(false) || named ? false : null)
   }
   // Two pages in one picture: what one is, the other is not.
-  const open = [...pageDeep].filter(([p]) => groups.some((g) => g.page === p && g.slot === null))
+  const at = (p: number) => groups.find((g) => g.page === p)!
+  const open = [...pageDeep]
+    .filter(([p]) => groups.some((g) => g.page === p && g.slot === null))
+    .sort(([a], [b]) => (Math.abs(at(a).x - at(b).x) > at(a).h * 16 ? at(a).x - at(b).x : at(a).top - at(b).top))
   const guessed = new Set(open.length === 1 || (open.length === 2 && open.every(([, d]) => d === null)) ? open.filter(([, d]) => d === null).map(([p]) => p) : [])
   if (open.length === 2) {
     const [one, two] = [open[0]!, open[1]!]
@@ -432,7 +440,7 @@ export function relicsIn(lines: Line[]): ShotRelic[] {
     for (const [i, f] of main.entries()) {
       const at = step ? Math.round((f.line.y - top) / step) : i
       last = Math.min(3 - main.length + i, Math.max(last + 1, at))
-      effects[last] = { ...toRead(f, deep), ...(g.loose.has(f) && { sure: false }) }
+      effects[last] = { ...toRead(f, deep), ...(g.loose.has(f) && { sure: false, loose: true }) }
     }
     // Places without an effect: empty in the game, or text that could not be read. The gap before a later effect cannot be empty.
     if (step)
@@ -444,7 +452,8 @@ export function relicsIn(lines: Line[]): ShotRelic[] {
       })
     for (const f of rows) {
       if (!f.name.curse) continue
-      const i = effects.findLastIndex((m) => m.id && m.line!.y < f.line.y)
+      // Under an effect that could not be read, it must not pass for the curse of the one above.
+      const i = step ? Math.max(0, Math.min(2, Math.round((f.line.y - top) / step - 0.43))) : effects.findLastIndex((m) => m.id && m.line!.y < f.line.y)
       if (i >= 0) curses[i] = toRead(f, true)
     }
     if (deep)
