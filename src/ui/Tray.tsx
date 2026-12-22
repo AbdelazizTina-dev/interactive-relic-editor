@@ -1,16 +1,18 @@
 import { memo, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { COLORS, exportRelics, parseRelics, relicName, VESSELS } from '../core'
+import { COLORS, exportRelics, parseRelics, relicName } from '../core'
 import type { Color, Relic } from '../core'
 import { addRelics, askDelete, download, equip, focusRelic, newRelic, say } from './actions'
 import { Broken, frame, Goblet, Star } from './art'
 import { EffectLines, Flag, Nest, OpenText } from './bits'
 import { isBad, nameOf, sizeOf } from './effects'
 import { $, finePointer } from './flight'
-import { plural, refusal, slotsOf, usesOf } from './loadouts'
+import { plural, refusal, slotsOf, usesOf, vesselOf } from './loadouts'
 import { get, set, use, useChar } from './store'
 import type { Filter, Sort } from './store'
 
 const PAGE = 120
+/** About where the game refuses to start an expedition because the relic storage is full. */
+const FULL = 1950
 let trayTop = 0
 
 const press = (r: Relic) => {
@@ -131,7 +133,7 @@ export function Tray() {
     first.current = false
   }, [about])
 
-  const color = wanted === null ? 0 : VESSELS.get(h.vessel)!.slots[wanted]!
+  const color = wanted === null ? 0 : vesselOf(h).slots[wanted]!
   const chip = (f: Filter, label: string, body: React.ReactNode) => (
     <button key={f} aria-pressed={filter === f} aria-label={label} title={label} onClick={() => set({ filter: filter === f ? 'all' : f })}>
       {body}
@@ -217,6 +219,11 @@ export function Tray() {
             <button onClick={() => save(c.relics)}>Export all</button>
           </div>
         ) : null}
+        {c.relics.length >= FULL - 50 && (
+          <span className="problem" role="note">
+            {c.relics.length >= FULL ? 'Too many relics: the game will not start an expedition until you delete some.' : `The game stops at about ${FULL.toLocaleString('en')} relics.`}
+          </span>
+        )}
         <span className="n" title={plural(c.relics.length, 'relic')}>
           <span>{pool.length}</span> / {c.relics.length}
         </span>

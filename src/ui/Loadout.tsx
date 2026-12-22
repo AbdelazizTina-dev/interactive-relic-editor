@@ -5,7 +5,7 @@ import { Detail, EffectLines, Flag, Key, Nest } from './bits'
 import { isBad } from './effects'
 import { Focus } from './Focus'
 import { Library } from './Library'
-import { colorWord, relicOf, slotsOf } from './loadouts'
+import { colorWord, relicOf, slotsOf, vesselOf } from './loadouts'
 import { Presets } from './Presets'
 import { set, use, useChar } from './store'
 import { Tray } from './Tray'
@@ -35,7 +35,7 @@ function Stage() {
   const wanted = use((s) => s.want)
   const mid = use((s) => s.mid)
   const h = c.heroes[hero]!
-  const v = VESSELS.get(h.vessel)!
+  const v = vesselOf(h)
   const l = slotsOf(h)
   const r = relicOf(c, relic)
   const shown = r ?? relicOf(c, looked) ?? relicOf(c, l.find(Boolean) ?? 0)
@@ -140,7 +140,7 @@ function Overview() {
   const c = useChar()
   const hero = use((s) => s.hero)
   const h = c.heroes[hero]!
-  const v = VESSELS.get(h.vessel)!
+  const v = vesselOf(h)
   return (
     <ul className="overview">
       {slotsOf(h).map((id, s) => {

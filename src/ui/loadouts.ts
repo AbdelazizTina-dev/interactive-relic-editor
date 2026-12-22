@@ -1,5 +1,5 @@
 import { COLORS, HEROES, slotRefusal, VESSELS } from '../core'
-import type { Character, Hero, Relic, Slots } from '../core'
+import type { Character, Hero, Relic, Slots, Vessel } from '../core'
 
 export const NO_RELICS: Slots = [0, 0, 0, 0, 0, 0]
 
@@ -11,6 +11,9 @@ export function relicOf(c: Character, handle: number): Relic | undefined {
   return m.get(handle)
 }
 export const slotsOf = (h: Hero, vessel = h.vessel): Slots => h.loadouts[vessel] ?? NO_RELICS
+
+/** The vessel in use. A save can name one we do not know, and then the hero's first one stands in. */
+export const vesselOf = (h: Hero): Vessel => VESSELS.get(h.vessel) ?? VESSELS.get(+Object.keys(h.loadouts)[0]!) ?? VESSELS.values().next().value!
 
 export interface Use {
   heroes: number[]
@@ -30,14 +33,14 @@ export function usesOf(c: Character): Map<number, Use> {
   return m
 }
 
-export const refusal = (vessel: number, slot: number, r: Pick<Relic, 'deep' | 'color'>) => slotRefusal(VESSELS.get(vessel)!.slots[slot]!, slot, r)
+export const refusal = (vessel: number, slot: number, r: Pick<Relic, 'deep' | 'color'>) => slotRefusal(VESSELS.get(vessel)?.slots[slot] ?? 4, slot, r)
 
 /** The places that would no longer accept a relic if it had this color. */
 export function colorBlocks(c: Character, r: Relic, color: Relic['color']): string[] {
   const out: string[] = []
   const x = { ...r, color }
   c.heroes.forEach((h, i) => {
-    for (const [v, l] of Object.entries(h.loadouts)) l.forEach((id, s) => id === r.handle && refusal(+v, s, x) && out.push(`${HEROES[i]}, ${VESSELS.get(+v)!.name}`))
+    for (const [v, l] of Object.entries(h.loadouts)) l.forEach((id, s) => id === r.handle && refusal(+v, s, x) && out.push(`${HEROES[i]}, ${VESSELS.get(+v)?.name ?? 'an unknown vessel'}`))
     for (const p of h.presets) p.slots.forEach((id, s) => id === r.handle && refusal(p.vessel, s, x) && out.push(`preset “${p.name}”`))
   })
   return [...new Set(out)]
