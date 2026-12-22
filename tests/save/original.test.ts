@@ -154,7 +154,7 @@ describe.each(saves)('$label', (save) => {
       const added = Array.from({ length: 12 }, (_, i) => edited({ ...template, handle: -1 - i, color: rng.int(4) as Relic['color'], deep: rng.next() < 0.5, favorite: rng.next() < 0.5 }, rng))
       c = { ...c, relics: [...added, ...c.relics] }
       const hero = rng.int(10)
-      const vessel = Number(Object.keys(c.heroes[hero]!.loadouts)[rng.int(4)])
+      const vessel = Number(rng.pick(Object.keys(c.heroes[hero]!.loadouts).filter((id) => c.vessels.includes(Number(id)))))
       const colors = VESSELS.get(vessel)!.slots
       const slots = colors.map((color, i) => added.find((r) => r.deep === i >= 3 && (color === 4 || r.color === color))?.handle ?? 0) as Slots
       for (const i of [1, 2, 4, 5]) if (slots.indexOf(slots[i]!) < i) slots[i] = 0
