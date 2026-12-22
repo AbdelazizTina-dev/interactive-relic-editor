@@ -1,6 +1,6 @@
 /* Everything a click, a key or a drop can do. Each action makes a changed copy of the character. */
 import { COLORS, HEROES, MAX_PRESETS, MAX_PRESET_NAME, MAX_RELICS, openSave, presetRefusal, relicName, SaveError, settle } from '../core'
-import type { Character, Color, Hero, Relic, Slots, UniqueRelic } from '../core'
+import type { Character, Color, Hero, Preset, Relic, Slots, UniqueRelic } from '../core'
 import { preloadArt } from './art'
 import { isCurse, nameOf, nextGap, withEffect } from './effects'
 import { $, finePointer, flash, land, scrollTo, shake, startFrom, wide } from './flight'
@@ -371,16 +371,23 @@ export function importLoadouts(heroIndex: number, relics: Relic[], loadouts: [nu
   let key = Math.min(0, ...c.heroes.flatMap((x) => x.presets.map((p) => p.key))) - 1
   const room = MAX_PRESETS - c.heroes.reduce((n, x) => n + x.presets.length, 0)
   if (noRoom(made.length)) return
-  const fresh = presets.map((p) => ({ name: p.name, vessel: p.vessel, slots: as(p.slots) })).filter((p) => !presetRefusal(p, h.presets)).slice(0, Math.max(0, room))
+  // Each one is compared with those before it in the file too: two that end up equal could not be saved.
+  const fresh: Preset[] = []
+  for (const p of presets) {
+    const preset = { key, name: p.name, vessel: p.vessel, slots: as(p.slots) }
+    if (fresh.length >= room || presetRefusal(preset, [...h.presets, ...fresh])) continue
+    fresh.push(preset)
+    key--
+  }
   const now = heroWith(
     heroIndex,
-    { loadouts: { ...h.loadouts, ...Object.fromEntries(loadouts.map(([v, l]) => [v, as(l)])) }, presets: [...h.presets, ...fresh.map((p) => ({ ...p, key: key-- }))] },
+    { loadouts: { ...h.loadouts, ...Object.fromEntries(loadouts.map(([v, l]) => [v, as(l)])) }, presets: [...h.presets, ...fresh] },
     { ...c, relics: [...made, ...c.relics] },
   )
   move({ ...edited(now), dialog: null, screen: 'loadout', hero: heroIndex, relic: 0, slot: null, want: null })
   setHash()
   const skipped = presets.length - fresh.length
-  say(`Imported ${[loadouts.length && plural(loadouts.length, 'vessel'), fresh.length && plural(fresh.length, 'preset'), made.length && plural(made.length, 'new relic')].filter(Boolean).join(', ') || 'nothing new'}.${skipped ? ` Skipped ${plural(skipped, 'preset')} you already have or have no room for.` : ''}`, true)
+  say(`Imported ${[loadouts.length && plural(loadouts.length, 'vessel'), fresh.length && plural(fresh.length, 'preset'), made.length && plural(made.length, 'new relic')].filter(Boolean).join(', ') || 'nothing new'}.${skipped ? ` Skipped ${plural(skipped, 'preset')} that are already there or do not fit.` : ''}`, true)
 }
 
 /* ---------- files ---------- */

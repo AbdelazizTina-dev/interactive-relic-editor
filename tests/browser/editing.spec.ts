@@ -1,5 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 
 const option = (p: Page, text: string | RegExp) => p.getByTestId('effect-option').filter({ hasText: text }).first()
 const slots = (p: Page) => p.getByTestId('effect-slot')
@@ -194,8 +195,7 @@ test('stays smooth with 800 relics', async ({ page }) => {
 test('no serious accessibility problems on any screen', async ({ page }) => {
   const check = async (where: string) => {
     await settle(page)
-    // An effect's name for screen readers is the tier it would place; the other tiers shown beside it are left out on purpose.
-    const { violations } = await new AxeBuilder({ page }).disableRules('label-content-name-mismatch').analyze()
+    const { violations } = await new AxeBuilder({ page }).analyze()
     const bad = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
     expect.soft(bad.map((v) => `${v.id}: ${v.nodes.slice(0, 4).map((n) => n.target + ' ' + (n.any[0]?.message ?? '')).join(' | ')}`), where).toEqual([])
   }
@@ -209,4 +209,24 @@ test('no serious accessibility problems on any screen', async ({ page }) => {
   await check('relic')
   await slots(page).nth(0).click()
   await check('effects')
+})
+
+test('importing two equal presets from one file adds only one', async ({ page }) => {
+  await openSample(page)
+  await page.keyboard.press('p')
+  const names = page.locator('.presets li b')
+  const before = await names.count()
+  const download = page.waitForEvent('download')
+  await page.locator('.presets .share').getByRole('button', { name: 'Export' }).click()
+  const file = JSON.parse(await readFile(await (await download).path(), 'utf8'))
+  // A new arrangement, under two names.
+  const [vessel] = file.vessels.filter((v: { vessel_id: number }) => v.vessel_id === file.cur_vessel_id)
+  const empty = { relic_id: 0, effect_1: 0, effect_2: 0, effect_3: 0, curse_1: 0, curse_2: 0, curse_3: 0 }
+  const relics = vessel.relics.map((r: object, i: number) => (i ? empty : r))
+  file.presets = ['Twin A', 'Twin B'].map((name) => ({ name, vessel_id: vessel.vessel_id, relics }))
+  await page.locator('.presets input[type=file]').setInputFiles({ name: 'twins.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) })
+  await page.locator('dialog').getByRole('button', { name: 'Import' }).click()
+  await expect(page.locator('#toast')).toContainText('Skipped 1 preset')
+  if (!(await names.count())) await page.keyboard.press('p')
+  await expect(names).toHaveCount(before + 1)
 })
