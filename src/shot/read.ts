@@ -2,7 +2,7 @@
 import { createWorker, OEM, PSM } from 'tesseract.js'
 import type { Worker } from 'tesseract.js'
 import type { Color } from '../core'
-import { letters, readLine, relicsIn, delicate } from './parse'
+import { letters, readLine, relicsIn, delicate, plainOne } from './parse'
 import type { Line, Read, ShotRelic } from './parse'
 
 let reader: Promise<Worker> | null = null
@@ -126,6 +126,16 @@ export interface Picture {
   cut: Map<Line, string>
 }
 
+/** Whether something stands behind a name, such as a number that could not be read. */
+function inked(strip: HTMLCanvasElement, x: number, y: number, h: number, k: number): boolean {
+  const w = Math.min(strip.width - x, h * k * 2)
+  if (w < h * k * 0.5) return false
+  const d = pen(strip).getImageData(x, y * k, w, h * k).data
+  let dark = 0
+  for (let i = 0; i < d.length; i += 4) if (d[i]! < 130) dark++
+  return dark / (d.length / 4) > 0.03
+}
+
 /** Looks closer at every line that is unsure, seems empty or would become another effect by a small mistake. */
 async function again(img: ImageBitmap, worker: Worker, relics: ShotRelic[]) {
   await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE })
@@ -138,10 +148,14 @@ async function again(img: ImageBitmap, worker: Worker, relics: ShotRelic[]) {
     pen(c).drawImage(img, -left, -top)
     const part = await createImageBitmap(c)
     // The reader was trained on letters about 30 pixels high.
-    const { data } = await worker.recognize(clean(part, Math.max(1, Math.min(4, 34 / h))))
+    const k = Math.max(1, Math.min(4, 34 / h))
+    const strip = clean(part, k)
+    const { data } = await worker.recognize(strip, {}, { blocks: true, text: true })
     part.close()
     const now = readLine(data.text.trim(), r.deep, curse, was.line)
     // Both looks have to agree on the number behind the name.
+    const end = data.blocks?.at(-1)?.paragraphs.at(-1)?.lines.at(-1)?.words.at(-1)?.bbox
+    if (was.id && now?.id === was.id && plainOne(was.id) && end && inked(strip, end.x1 + h * k * 0.25, y - top, h, k)) return { ...was, sure: false }
     if (was.sure && was.id) return now?.id === was.id ? was : { ...was, sure: false }
     if (now && (now.sure || !was.id)) return now
     return !was.id && data.confidence > 45 && letters((data.text.match(/[a-z]{4,}/gi) ?? []).join('')) > 7 ? { ...was, sure: false, text: data.text.trim() } : was

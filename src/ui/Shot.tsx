@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { canCarryCurse, closestBuild, COLORS, EFFECTS, exactBuild, HEROES, isUniqueRelic, PICKABLE_EFFECTS, relicName, VESSELS } from '../core'
-import type { HeroIndex, Outcome, Slots, WantedBuild } from '../core'
+import type { Color, HeroIndex, Outcome, Slots, WantedBuild } from '../core'
 import { combine, nothing, swapPages } from '../shot/parse'
 import type { Line, Read, ShotRelic } from '../shot/parse'
 import { messageOf, wearPlan } from './actions'
@@ -227,9 +227,18 @@ export function ShotDialog({ files }: { files: File[] }) {
               <li key={r.slot} data-testid="shot-relic">
                 <h3>
                   Slot {r.slot + 1}
-                  <span className="dim">
-                    {r.unique ? relicName({ itemId: r.unique }) : [r.deep && 'Deep', r.color !== null && COLORS[r.color].toLowerCase()].filter(Boolean).join(', ')}
-                  </span>
+                  {r.unique ? (
+                    <span className="dim">{relicName({ itemId: r.unique })}</span>
+                  ) : (
+                    <select value={r.color ?? ''} aria-label={`Slot ${r.slot + 1}, color`} onChange={(e) => setRelics((was) => was.map((x) => (x.slot === r.slot ? { ...x, color: e.target.value === '' ? null : (+e.target.value as Color) } : x)))}>
+                      <option value="">Any color</option>
+                      {COLORS.map((n, i) => (
+                        <option key={n} value={i}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </h3>
                 <ul>
                   {r.effects.flatMap((e, i) => {

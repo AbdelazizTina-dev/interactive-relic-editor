@@ -202,8 +202,20 @@ function columns(found: Found[]): Found[][] {
 const RITUAL = 3.26
 const PRESET = 4.04
 const PITCHES = [RITUAL, 3.57, 3.69, PRESET]
-/** On the ritual screen, the one "Slot" label stands this many steps above the first effect. */
-const RITUAL_LABEL = 3.17
+/** Something with a fixed place on a screen, and how many steps below it the first effect stands. */
+interface Anchor {
+  y: number
+  below: number
+  pitch: number
+}
+const ritualLabel = (l: Line): Anchor => ({ y: l.y, below: 2.93, pitch: RITUAL })
+const presetTitle = (l: Line): Anchor => ({ y: l.y, below: 1.04, pitch: PRESET })
+/** Where the relics of a page stand. */
+interface Grid {
+  top: number
+  step: number
+  pitch: number
+}
 interface Block {
   rows: Found[]
   /** Which of the three relics of a page this is. */
@@ -216,20 +228,22 @@ interface Fit {
   blocks: Block[]
   /** Lines that could as well belong to another relic. */
   loose: Set<Found>
-  /** The first effect stands where the label of the ritual screen says. */
+  /** The first effect stands where the anchor says. */
   anchored: boolean
+  grid: Grid | null
 }
 /** Tells the relics of one page apart by the regular distances between their effects. */
-function fit(rows: Found[], h: number, pitches: number[], label: Line | null): Fit {
+function fit(rows: Found[], h: number, pitches: number[], anchor: Anchor | null, other: Grid | null): Fit {
   const y = rows.map((r) => r.line.y)
-  const alone: Fit = { blocks: [{ rows, nth: 0, top: y[0]!, step: 0 }], loose: new Set(), anchored: false }
-  const middle = label && label.y + label.h / 2 - h / 2
+  const alone: Fit = { blocks: [{ rows, nth: 0, top: y[0]!, step: 0 }], loose: new Set(), anchored: false, grid: null }
   interface Try { cost: number; at: number[]; top: number; step: number; pitch: number; anchored: boolean }
   const tries = new Map<string, Try>()
   const test = (top: number, step: number, pitch: number) => {
     if (step < h * 2.9 || step > h * 5.4) return
-    const anchored = middle !== null && pitch === RITUAL && Math.abs((top - middle) / step - RITUAL_LABEL) < 0.35
-    let cost = anchored ? -0.6 : 0
+    const anchored = !!anchor && pitch === anchor.pitch && Math.abs((top - anchor.y) / step - anchor.below) < 0.3
+    // Another page beside this one has the same places.
+    const alike = !!other && pitch === other.pitch && Math.abs(top - other.top) < step * 0.35 && Math.abs(step / other.step - 1) < 0.06
+    let cost = (anchored ? -1 : 0) - (alike ? 1.5 : 0)
     const at: number[] = []
     for (const v of y) {
       const t = (v - top) / step
@@ -258,9 +272,13 @@ function fit(rows: Found[], h: number, pitches: number[], label: Line | null): F
             const step = (y[j]! - y[i]!) / (place(b) - place(a))
             test(y[i]! - place(a) * step, step, pitch)
           }
-      if (middle !== null && pitch === RITUAL) for (let a = 0; a < 9; a++) test(y[i]! - (place(a) * (y[i]! - middle)) / (RITUAL_LABEL + place(a)), (y[i]! - middle) / (RITUAL_LABEL + place(a)), pitch)
+if (anchor?.pitch === pitch) for (let a = 0; a < 9; a++) {
+        const step = (y[i]! - anchor.y) / (anchor.below + place(a))
+        test(y[i]! - place(a) * step, step, pitch)
+      }
     }
   }
+  if (other) test(other.top, other.step, other.pitch)
   const best = [...tries.values()].sort((a, b) => a.cost - b.cost)[0]
   if (!best || best.cost > rows.length * 0.6 + 0.5) return { ...alone, loose: new Set(rows.length > 1 ? rows : []) }
   const relic = (t: Try) => t.at.map((p) => (p / 3) | 0)
@@ -269,8 +287,10 @@ function fit(rows: Found[], h: number, pitches: number[], label: Line | null): F
   for (const t of tries.values()) if (t.cost < best.cost + 0.4 && new Set([...relic(t), ...mine]).size > 1 && new Set(mine).size + new Set(relic(t)).size > 2) relic(t).forEach((b, i) => b !== mine[i] && loose.add(rows[i]!))
   return {
     blocks: [0, 1, 2].flatMap((b) => (mine.includes(b) ? [{ rows: rows.filter((_, i) => mine[i] === b), nth: b, top: best.top + b * best.pitch * best.step, step: best.step }] : [])),
-    loose,
+    // The screen is known, but the lines do not stand where they should.
+    loose: anchor && !best.anchored ? new Set(rows) : loose,
     anchored: best.anchored,
+    grid: best,
   }
 }
 /** Two pages stacked in one picture have the widest empty space between them. */
@@ -311,6 +331,11 @@ export function delicate(id: number): boolean {
   if (!DELICATE.has(key)) DELICATE.set(key, NAMES.some((n) => (n.key === key ? [...n.tiers.keys()].some((t) => t > 0) : Math.abs(n.key.length - key.length) < 3 && likeness(n.key, key, 1 - 2.5 / key.length) >= 1 - 2.5 / Math.max(n.key.length, key.length))))
   return DELICATE.get(key)!
 }
+/** An effect without a number that also exists with one. */
+export const plainOne = (id: number) => {
+  const [base, tier] = tierOf(EFFECTS.get(id)?.name ?? '')
+  return !tier && [...(NAMES.find((n) => n.key === plain(base) && !n.curse)?.tiers.keys() ?? [])].some((t) => t > 0)
+}
 const DELICATE = new Map<string, boolean>()
 export const letters = (s: string) => s.replace(/[^a-z]/gi, '').length
 
@@ -327,7 +352,10 @@ export function relicsIn(lines: Line[]): ShotRelic[] {
   type Group = Block & { slot: number | null; page: number; x: number; h: number; loose: Set<Found>; art?: { x: number; y: number; size: number } }
   let groups: Group[] = []
   let page = 0
-  for (const col of columns(drawbacks(named(lines)))) {
+  const grids: Grid[] = []
+  // The fullest column first: it sets the places for the others. Single short words are no column.
+  const cols = columns(drawbacks(named(lines))).filter((c) => c.some((f) => f.sure || f.name.key.length > 9))
+  for (const col of cols.sort((a, b) => b.length - a.length)) {
     const mine = labels.filter(({ l }) => Math.abs(l.x - col[0]!.line.x) < l.h * 9).sort((a, b) => a.l.y - b.l.y)
     // Pages stacked in one picture each have their own three labels.
     const byLabels = [mine.filter((x) => x.n < 4), mine.filter((x) => x.n > 3)].filter((p) => p.length > 1)
@@ -341,8 +369,10 @@ export function relicsIn(lines: Line[]): ShotRelic[] {
     const rest = col.filter((f) => !byLabel.some((b) => b.rows.includes(f)))
     const singles = mine.filter((l) => !byLabels.flat().includes(l))
     for (const main of pagesOf(rest.filter((f) => !f.name.curse), h)) {
+      const title = lines.filter((l) => /all\s+presets/i.test(l.text) && l.x < x && l.y < main[0]!.line.y).sort((a, b) => Math.abs(b.x - a.x) > h * 9 ? b.x - a.x : b.y - a.y)[0]
       const label = singles.filter(({ l }) => l.y < main[0]!.line.y).at(-1) ?? null
-      const { blocks, loose, anchored } = fit(main, h, pitches, label?.l ?? null)
+      const { blocks, loose, anchored, grid } = fit(main, h, pitches, label ? ritualLabel(label.l) : title ? presetTitle(title) : null, grids.find((g) => Math.abs(g.top - main[0]!.line.y) < g.step * 9.5) ?? null)
+      if (grid) grids.push(grid)
       const from = label && label.n > 3 ? 3 : 0
       for (const [i, one] of blocks.entries()) {
         const start = one.rows[0]!.line.y
@@ -351,7 +381,7 @@ export function relicsIn(lines: Line[]): ShotRelic[] {
         // One relic alone, as when only the chosen one is described, has the slot of the label.
         const slot = !label ? null : anchored || blocks.length > 1 ? from + one.nth : label.n - 1
         // The ritual screen shows the relics in a row under the label.
-        const art = anchored ? { x: label!.l.x + (0.77 + 1.704 * (from + one.nth)) * one.step, y: label!.l.y + label!.l.h / 2 + 1.18 * one.step, size: 0.6 * one.step } : undefined
+        const art = anchored && label ? { x: label!.l.x + (0.77 + 1.704 * (from + one.nth)) * one.step, y: label!.l.y + label!.l.h / 2 + 1.18 * one.step, size: 0.6 * one.step } : undefined
         groups.push({ ...one, rows: [...one.rows, ...curses].sort((a, b) => a.line.y - b.line.y), slot, page, x, h, loose, ...(art && { art }) })
       }
       page++
@@ -420,6 +450,13 @@ export function relicsIn(lines: Line[]): ShotRelic[] {
     if (deep)
       effects.forEach((e, i) => {
         if (!curses[i]!.id && EFFECTS.get(e.id)?.needsCurse) curses[i] = { id: 0, sure: false, text: '', line: step ? { text: '', x, y: e.line!.y + step * 0.48, h } : null }
+      })
+    if (deep && step)
+      effects.forEach((e, i) => {
+        if (!e.id || curses[i]!.id || !curses[i]!.sure) return
+        const y = e.line!.y
+        const under = lines.find((l) => l.y - y > step * 0.25 && l.y - y < step * 0.65 && Math.abs(l.x - x) < h * 4 && letters(l.text) > 5 && !e.text.endsWith(l.text))
+        if (under) curses[i] = { id: 0, sure: false, text: under.text, line: { ...under, h } }
       })
     const unique = effects.every((e) => e.id || e.sure) && uniqueNamed(effects.filter((e) => e.id).map((e) => EFFECTS.get(e.id)!.name))
     if (unique) unique.effects.forEach((id, i) => id && (effects[i] = { ...(effects.find((e) => EFFECTS.get(e.id)?.name === EFFECTS.get(id)?.name) ?? effects[i]!), id }))
