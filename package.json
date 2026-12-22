@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:save": "vitest run --config vitest.save.config.ts",
     "test:browser": "playwright test",
+    "measure:shots": "node tests/shots/measure.mjs",
     "licenses": "node scripts/licenses.mjs"
   },
   "dependencies": {
