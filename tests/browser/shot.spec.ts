@@ -107,3 +107,24 @@ test('a picture without relics is refused', async ({ page }) => {
   await expect(page.locator('.shot [role=alert]')).toContainText('No relic effects were found', { timeout: 45_000 })
   await expect(page.getByTestId('shot-relic')).toHaveCount(0)
 })
+
+test('says why when a picture cannot be opened', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: /sample/i }).click()
+  await page.locator('main').getByRole('button', { name: /Wylder/ }).click()
+  await page.locator('[data-do=shot]').click()
+  await page.getByTestId('shot-input').setInputFiles([{ name: 'game.jxr', mimeType: 'image/jxr', buffer: Buffer.from('not a picture') }])
+  await expect(page.locator('.shot').getByRole('alert')).toContainText('Save it as PNG or JPEG')
+})
+
+test('says so at once when the viewer does not allow the text reader', async ({ page }) => {
+  await page.addInitScript(() => {
+    WebAssembly.Module = class { constructor() { throw new WebAssembly.CompileError('blocked') } } as never
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: /sample/i }).click()
+  await page.locator('main').getByRole('button', { name: /Wylder/ }).click()
+  await page.locator('[data-do=shot]').click()
+  await page.getByTestId('shot-input').setInputFiles([{ name: 'game.png', mimeType: 'image/png', buffer: Buffer.from('any') }])
+  await expect(page.locator('.shot').getByRole('alert')).toContainText('Open it in a browser')
+})

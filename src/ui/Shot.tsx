@@ -3,7 +3,7 @@ import { canCarryCurse, closestBuild, COLORS, EFFECTS, exactBuild, HEROES, isUni
 import type { Color, HeroIndex, Outcome, Slots, WantedBuild } from '../core'
 import { combine, nothing, swapPages } from '../shot/parse'
 import type { Line, Read, ShotRelic } from '../shot/parse'
-import { messageOf, wearPlan } from './actions'
+import { wearPlan } from './actions'
 import { Broken } from './art'
 import { Modal } from './bits'
 import { nameOf } from './effects'
@@ -119,7 +119,9 @@ export function ShotDialog({ files }: { files: File[] }) {
       }
     } catch (e) {
       setBusy(0)
-      setProblem(`The picture could not be read. ${messageOf(e)}`)
+      console.error(e)
+      // The name of an unforeseen error is worth more to whoever has to fix it than a guess.
+      setProblem(e instanceof Error && e.name === 'PictureError' ? e.message : `The picture could not be read (${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}).`)
     }
   }
   useEffect(() => {
