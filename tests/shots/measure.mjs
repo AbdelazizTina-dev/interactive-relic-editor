@@ -1,5 +1,6 @@
 /**
  * Measures how well builds are read from pictures: npm run measure:shots
+ * SEED=<number> draws other pictures. PER_KIND=<number> draws more of each kind.
  * With SHOTS=<folder> it also reads real pictures, described in <folder>/answers.json. Those stay out of the repository.
  */
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
@@ -23,7 +24,7 @@ const url = vite.resolvedUrls.local[0]
 /** How a picture reaches the player: width in pixels, JPEG quality or 0 for PNG. */
 const FORMS = { '4K': [3840, 90], '1080p': [1920, 0], '1080p video': [1920, 45], '720p video': [1280, 40], '480p video': [854, 40], 'small chat picture': [1000, 60] }
 const plans = []
-let seed = 1
+let seed = +(process.env.SEED ?? 1)
 for (const kind of ['status', 'ritual', 'preset'])
   for (const form of Object.keys(FORMS)) for (let i = 0; i < PER_KIND; i++) plans.push({ kind, form, way: 'two pages', seed: seed++ })
 for (const way of ['side by side', 'stacked', 'lines only', 'ultrawide', 'camera over the first line', 'curses beside', 'second page first', 'one page only'])
