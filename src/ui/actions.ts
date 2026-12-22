@@ -237,7 +237,7 @@ export function addRelics(list: Relic[]) {
   if (noRoom(list.length)) return
   const made = add(list)
   move({ ...edited({ ...char(), relics: [...made, ...char().relics] }), dialog: null, filter: 'all', tq: '', sort: 'found' })
-  say(`Added ${plural(made.length, 'relic')}.`, true)
+  say(`Added ${plural(made.length, 'relic')}. Unique relics in a file are always left out.`, true)
 }
 export function duplicate() {
   const r = relicOf(char(), get().relic)
