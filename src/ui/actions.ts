@@ -1,5 +1,5 @@
 /* Everything a click, a key or a drop can do. Each action makes a changed copy of the character. */
-import { COLORS, HEROES, MAX_PRESETS, MAX_PRESET_NAME, MAX_RELICS, openSave, presetRefusal, relicName, SaveError, settle } from '../core'
+import { COLORS, HEROES, MAX_PRESETS, MAX_PRESET_NAME, MAX_RELICS, missingRelics, openSave, presetRefusal, relicName, SaveError, settle } from '../core'
 import type { Character, Color, Hero, Preset, Relic, Slots, UniqueRelic } from '../core'
 import { preloadArt } from './art'
 import { isCurse, nameOf, nextGap, withEffect } from './effects'
@@ -233,11 +233,13 @@ export function addUnique(u: UniqueRelic) {
   focusRelic(r!.handle)
 }
 export function addRelics(list: Relic[]) {
-  if (!list.length) return say('There are no relics in that file.')
-  if (noRoom(list.length)) return
-  const made = add(list)
+  const missing = missingRelics(char().relics, list)
+  const owned = list.length - missing.length
+  if (!missing.length) return say('You already own every relic in that file. Unique relics are left out.')
+  if (noRoom(missing.length)) return
+  const made = add(missing)
   move({ ...edited({ ...char(), relics: [...made, ...char().relics] }), dialog: null, filter: 'all', tq: '', sort: 'found' })
-  say(`Added ${plural(made.length, 'relic')}. Unique relics in a file are always left out.`, true)
+  say(`Added ${plural(made.length, 'relic')}.${owned ? ` Skipped ${owned} you already own.` : ''} Unique relics are left out.`, true)
 }
 export function duplicate() {
   const r = relicOf(char(), get().relic)
@@ -387,7 +389,7 @@ export function importLoadouts(heroIndex: number, relics: Relic[], loadouts: [nu
   move({ ...edited(now), dialog: null, screen: 'loadout', hero: heroIndex, relic: 0, slot: null, want: null })
   setHash()
   const skipped = presets.length - fresh.length
-  say(`Imported ${[loadouts.length && plural(loadouts.length, 'vessel'), fresh.length && plural(fresh.length, 'preset'), made.length && plural(made.length, 'new relic')].filter(Boolean).join(', ') || 'nothing new'}.${skipped ? ` Skipped ${plural(skipped, 'preset')} that are already there or do not fit.` : ''}`, true)
+  say(`Imported ${[loadouts.length && plural(loadouts.length, 'vessel'), fresh.length && plural(fresh.length, 'preset'), made.length && plural(made.length, 'new relic')].filter(Boolean).join(', ') || 'nothing new'}.${skipped ? ` Skipped ${plural(skipped, 'preset')}: already there, or no room left.` : ''}`, true)
 }
 
 /* ---------- files ---------- */
