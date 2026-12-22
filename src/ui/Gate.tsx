@@ -1,0 +1,84 @@
+import { useState } from 'react'
+import type { Color, Relic } from '../core'
+import { openFile, openSample } from './actions'
+import { Gem, VesselArt } from './art'
+
+const float = (handle: number, color: Color, n: number): Relic => ({
+  handle, itemId: 0, color, deep: false, favorite: false, curses: [0, 0, 0],
+  effects: [0, 1, 2].map((i) => (i < n ? 7000000 : 0)) as Relic['effects'],
+}) // prettier-ignore
+const FLOATS = [float(90, 0, 3), float(91, 2, 2), float(92, 1, 1)]
+
+export function Gate() {
+  const [message, setMessage] = useState('')
+  const [over, setOver] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const open = async (f: File | undefined) => {
+    if (!f || busy) return
+    setBusy(true)
+    setMessage('')
+    // Lets the page show that it is working before the file keeps it busy.
+    await new Promise((r) => setTimeout(r, 30))
+    const problem = await openFile(f)
+    if (problem) {
+      setMessage(problem)
+      setBusy(false)
+    }
+  }
+  return (
+    <section
+      className="gate"
+      onDragOver={(e) => (e.preventDefault(), setOver(true))}
+      onDragLeave={(e) => e.currentTarget.contains(e.relatedTarget as Node) || setOver(false)}
+      onDrop={(e) => (e.preventDefault(), setOver(false), void open(e.dataTransfer.files[0]))}
+    >
+      <div className="altar" aria-hidden="true">
+        <VesselArt name="Wylder's Chalice" />
+        {FLOATS.map((r, i) => (
+          <span key={i} className={`float f${i}`}>
+            <Gem r={r} />
+          </span>
+        ))}
+      </div>
+      <div className="intro">
+        <h1 tabIndex={-1}>Nightreign relic editor</h1>
+        <p>Open your save, pick a Nightfarer, and rework one relic or the whole loadout.</p>
+        <label className={`drop${over ? ' over' : ''}`} aria-busy={busy}>
+          <input
+            type="file"
+            data-testid="save-input"
+            disabled={busy}
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              void open(f)
+              e.target.value = ''
+            }}
+          />
+          <b>{busy ? 'Opening your save…' : 'Drop your save file here'}</b>
+          <span>
+            or click to choose <code>NR0000.sl2</code>
+          </span>
+        </label>
+        <p id="gatemsg" role="alert">
+          {message}
+        </p>
+        <details className="where">
+          <summary>Where is my save?</summary>
+          <p>
+            On Windows, press Win and R together, paste <code>%APPDATA%\Nightreign</code> and open the folder with the long number. The file is <code>NR0000.sl2</code>, or{' '}
+            <code>NR0000.co2</code> with Seamless Co-op. On PlayStation 4, decrypt the save first and choose <code>memory.dat</code>.
+          </p>
+        </details>
+        <button className="go" onClick={() => void openSample()}>
+          Try it with a sample save
+        </button>
+        <p className="fine">Your save is read in this browser and never leaves your computer. Playing online with an edited save can get your account banned.</p>
+      </div>
+      <footer>
+        Unofficial fan project, not affiliated with FromSoftware or Bandai Namco. Built on the MIT licensed{' '}
+        <a href="https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor">Nightreign Relic Editor</a> by alfizari and contributors, Copyright (c) 2024 Ahmed.{' '}
+        <a href={`${import.meta.env.BASE_URL}licenses.txt`}>Licenses</a>
+      </footer>
+    </section>
+  )
+}

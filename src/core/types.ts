@@ -112,6 +112,8 @@ export interface Effect {
   users: number
   /** Bit p is set if it can roll in pool p. Internal to the rules. */
   pools: number
+  /** False for an effect found in a save but missing from the game tables this editor has. */
+  known: boolean
 }
 
 export interface Vessel {
@@ -141,6 +143,8 @@ export type IssueKind =
   | 'nocurse' // the effect cannot carry a curse
   | 'mix' // fine one by one, but no relic can roll them together
   | 'unique' // a unique relic whose fixed effects were changed
+  | 'id' // the effects are possible, but not on this exact relic ID; editing the relic fixes it
+  | 'unknown' // holds an effect this editor does not know, so it cannot be judged
 
 export interface Issue {
   kind: IssueKind
