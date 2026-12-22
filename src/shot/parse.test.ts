@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EFFECTS } from '../core'
-import { combine, recognize, relicsIn } from './parse'
+import { combine, recognize, relicsIn, swapPages } from './parse'
 import type { Line, ShotRelic } from './parse'
 import recorded from './recorded.json'
 
@@ -42,6 +42,33 @@ describe('a whole build', () => {
   })
 })
 
+/** A page as other screens show it: no slot labels, `step` between effects and `block` between relics. */
+const page = (block: number, relics: string[][], more: Line[] = []): Line[] => [...more, ...relics.flatMap((r, b) => r.map((text, i) => ({ text, x: 1000, y: 200 + b * block + i * 60, h: 15 })))]
+const say = (text: string, x: number, y: number): Line => ({ text, x, y, h: 15 })
+describe('other screens', () => {
+  const mild = [['Vigor +3'], ['Strength +2', 'Improved Initial Standard Attack'], ['Dexterity +1']]
+  it.each([['ritual', 195.6], ['preset', 243]])('keeps half empty relics apart on the %s screen', (_, block) => {
+    const got = combine([relicsIn(page(block, mild))])
+    expect(got.map((r) => names(r).filter(Boolean))).toEqual(mild)
+  })
+  it('asks which slots they are when nothing tells, and can swap them', () => {
+    const got = combine([relicsIn(page(243, [['Improved Initial Standard Attack'], ['HP Restoration upon Bow Attacks', 'Improved Whip Attack Power'], ['Improved Gravity Sorcery']]))])
+    expect(got.every((r) => r.guessed)).toBe(true)
+    expect(swapPages(got).map((r) => [r.slot, r.deep, names(r)[0]])).toEqual([[3, true, 'Improved Initial Standard Attack'], [4, true, 'HP Restoration upon Bow Attacks'], [5, true, 'Improved Gravity Sorcery']])
+  })
+  it('takes the page with a curse for the deep one, also when it comes first', () => {
+    const deep = [['Improved Holy Damage Negation +2'], ['Improved Frost Resistance +1'], ['Improved Whip Attack Power']]
+    const got = combine([relicsIn([...page(243, deep), say('Taking Damage Causes Sleep Buildup', 1014, 222)]), relicsIn(page(243, mild))])
+    expect(got.map((r) => names(r)[0])).toEqual([...mild, ...deep].map((r) => r[0]))
+    expect(got.some((r) => r.guessed)).toBe(false)
+  })
+  it('takes the worn relic, not the one pointed at in the list', () => {
+    const one = (x: number, all: string[]) => all.map((t, i) => say(t, x, 818 + i * 60))
+    const got = relicsIn([say('Relic Rites', 141, 63), say('Slot 2', 114, 237), say('All Relics', 926, 176), ...one(274, ['Vigor +3', 'Strength +2']), ...one(1112, ['Mind +1', 'Arcane +1'])])
+    expect(got.map((r) => [r.slot, ...names(r)])).toEqual([[1, 'Vigor +3', 'Strength +2', '']])
+  })
+})
+
 describe('what could not be read', () => {
   it('shows the slots of a page nothing was read for', () => {
     const got = combine([relicsIn(lines('normal').filter((l) => l.y > 400))])
@@ -69,6 +96,7 @@ describe('lines that are hard to read', () => {
   it.each([
     ['Strength + 3', 'Strength +3', true],
     ['| %J Vigor +2', 'Vigor +2', true],
+    ['FIP Restoration upon Greataxe Attacks', 'FP Restoration upon Greataxe Attacks', false],
     ['Improved Sleep Resistance « §', '', false],
     ['Improvcd lnitial Standord Attaek', 'Improved Initial Standard Attack', false],
   ])('%s', (text, name, sure) => {

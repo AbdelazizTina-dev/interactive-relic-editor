@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { canCarryCurse, closestBuild, COLORS, EFFECTS, exactBuild, HEROES, isUniqueRelic, PICKABLE_EFFECTS, relicName, VESSELS } from '../core'
 import type { HeroIndex, Outcome, Slots, WantedBuild } from '../core'
-import { combine, nothing } from '../shot/parse'
+import { combine, nothing, swapPages } from '../shot/parse'
 import type { Line, Read, ShotRelic } from '../shot/parse'
 import { messageOf, wearPlan } from './actions'
 import { Broken } from './art'
@@ -107,9 +107,10 @@ export function ShotDialog({ files }: { files: File[] }) {
       const { readPicture } = await import('../shot/read')
       for (const f of pictures) {
         try {
-          const { relics: found, cut } = await readPicture(f)
+          const { relics: found, small, cut } = await readPicture(f)
           if (gone.current) return
           if (!found.length) setProblem('No relic effects were found in a picture. It has to be in English and show the effects as text, not only the relics.')
+          if (small) setProblem('The text in this picture is very small, so lines may be missing or wrong. A larger picture, such as a full screen frame in 720p or better, gives a much better result.')
           setRelics((was) => combine([was, found]))
           setCuts((was) => new Map([...was, ...cut]))
         } finally {
@@ -213,6 +214,14 @@ export function ShotDialog({ files }: { files: File[] }) {
             {doubts ? `${plural(doubts, 'line')} could be wrong. Compare ${doubts > 1 ? 'them' : 'it'} with the picture before you build.` : 'Everything was read clearly. A quick look at the pictures still pays off.'}
             {unseen.length > 0 && ` Nothing was read for slot ${unseen.join(' and ')}. Fill it in if it is not empty.`}
           </p>
+          {relics.some((r) => r.guessed) && (
+            <p className="problem">
+              The picture does not say which slots it shows.{' '}
+              <button className="link" onClick={() => setRelics(swapPages)}>
+                {new Set(relics.map((r) => r.deep)).size > 1 ? 'Swap slots 1 to 3 with 4 to 6' : relics[0]!.deep ? 'These are slots 1 to 3' : 'These are slots 4 to 6'}
+              </button>
+            </p>
+          )}
           <ol className="seen">
             {relics.map((r) => (
               <li key={r.slot} data-testid="shot-relic">
