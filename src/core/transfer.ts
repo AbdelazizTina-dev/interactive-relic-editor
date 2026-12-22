@@ -1,7 +1,7 @@
 /** Loadouts and relics as files to share. The loadout format is the original editor's, so files work in both. */
 import { COLORS, EFFECTS, HEROES, RELIC_TYPES, VESSELS } from './data'
 import { EMPTY_EFFECT } from './layout'
-import { isUniqueRelic, relicName } from './rules'
+import { isUniqueRelic, relicName, slotRefusal } from './rules'
 import type { Character, HeroIndex, LoadoutFile, Preset, Relic, Slots, Triple } from './types'
 
 const FIELDS = ['effect_1', 'effect_2', 'effect_3', 'curse_1', 'curse_2', 'curse_3'] as const
@@ -45,26 +45,42 @@ export function parseLoadouts(content: string): LoadoutFile {
   const hero = Number(data.hero_type) - 1
   if (!Number.isInteger(hero) || hero < 0 || hero >= HEROES.length) bad()
 
-  const relics = new Map<string, Relic>()
-  const handleOf = (row: Record<string, unknown>): number => {
-    if (row.relic_id === 0) return 0
-    const relic = makeRelic(Number(row.relic_id), FIELDS.map((f) => Number(row[f])), -(relics.size + 1), bad)
-    const key = signature(relic)
-    if (!relics.has(key)) relics.set(key, relic)
-    return relics.get(key)!.handle
+  const relics: Relic[] = []
+  /** Rows only hold contents. Equal ones are one relic, except in the same vessel, where they have to be two. */
+  const handleOf = (row: Record<string, unknown>, taken: ReadonlySet<number>): number => {
+    const relic = makeRelic(Number(row.relic_id), FIELDS.map((f) => Number(row[f])), -(relics.length + 1), bad)
+    const known = relics.find((r) => signature(r) === signature(relic) && !taken.has(r.handle))
+    if (known) return known.handle
+    relics.push(relic)
+    return relic.handle
   }
-  const slots = (x: unknown): Slots => {
+  const slots = (x: unknown, vessel: number): Slots => {
     const rows = list(x)
-    return rows.length === 6 ? (rows.map(handleOf) as Slots) : bad()
+    if (rows.length !== 6) return bad()
+    const taken = new Set<number>()
+    return rows.map((row, i) => {
+      if (row.relic_id === 0) return 0
+      const handle = handleOf(row, taken)
+      taken.add(handle)
+      const why = slotRefusal(VESSELS.get(vessel)!.slots[i]!, i, relics.find((r) => r.handle === handle)!)
+      return why ? bad(`Slot ${i + 1} of ${VESSELS.get(vessel)!.name} holds the wrong relic. ${why}`) : handle
+    }) as Slots
   }
   const vesselOf = (x: unknown): number => {
     const v = VESSELS.get(Number(x))
     return v && (v.hero === null || v.hero === hero) ? v.id : bad(`It uses a vessel that ${HEROES[hero]} does not have.`)
   }
   const loadouts: Record<number, Slots> = {}
-  for (const v of list(data.vessels)) loadouts[vesselOf(v.vessel_id)] = slots(v.relics)
-  const presets: Preset[] = list(data.presets).map((p, i) => ({ key: -(i + 1), name: typeof p.name === 'string' ? p.name.replace(/[\0-\x1f]/g, '').slice(0, 18) : bad(), vessel: vesselOf(p.vessel_id), slots: slots(p.relics) }))
-  return { hero, vessel: vesselOf(data.cur_vessel_id), relics: [...relics.values()], loadouts, presets }
+  for (const v of list(data.vessels)) {
+    const vessel = vesselOf(v.vessel_id)
+    loadouts[vessel] = slots(v.relics, vessel)
+  }
+  const presets: Preset[] = list(data.presets).map((p, i) => {
+    const vessel = vesselOf(p.vessel_id)
+    const name = typeof p.name === 'string' ? p.name.replace(/[\0-\x1f]/g, '').slice(0, 18) : bad()
+    return { key: -(i + 1), name, vessel, slots: slots(p.relics, vessel) }
+  })
+  return { hero, vessel: vesselOf(data.cur_vessel_id), relics, loadouts, presets }
 }
 
 function makeRelic(itemId: number, ids: number[], handle: number, bad: (why: string) => never): Relic {

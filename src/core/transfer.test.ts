@@ -19,6 +19,23 @@ describe('loadout files', () => {
     expect(back.presets).toEqual([{ key: -1, name: 'One', vessel, slots: [-1, 0, 0, 0, 0, 0] }])
     expect(back).toMatchObject({ hero: 0, vessel: c.heroes[0]!.vessel })
   })
+  it('keep two equal relics in one vessel apart, and share one between vessels', async () => {
+    const c = await read()
+    const red = c.relics.find((r) => r.itemId === 102)!
+    c.relics.push({ ...red, handle: red.handle + 100 })
+    c.heroes[0]!.loadouts[19010] = [red.handle, red.handle + 100, 0, 0, 0, 0]
+    c.heroes[0]!.loadouts[vessel] = [red.handle, 0, 0, 0, 0, 0]
+    const back = parseLoadouts(exportLoadouts(c, 0))
+    expect(back.relics).toHaveLength(2)
+    expect(back.loadouts[19010]).toEqual([-1, -2, 0, 0, 0, 0])
+    expect(back.loadouts[vessel]).toEqual([-1, 0, 0, 0, 0, 0])
+  })
+  it('refuses a relic in a slot that cannot take it', async () => {
+    const c = await read()
+    const red = c.relics.find((r) => r.itemId === 102)!
+    c.heroes[0]!.loadouts[19000] = [red.handle, 0, 0, 0, 0, 0]
+    expect(() => parseLoadouts(exportLoadouts(c, 0))).toThrow(/Slot 1 .*yellow/)
+  })
   it.each(['', 'null', '[]', '{}', '{"hero_type":1}', '{"hero_type":1,"cur_vessel_id":2000,"vessels":[],"presets":[]}'])('refuses %s', (content) => {
     expect(() => parseLoadouts(content)).toThrow(/not a loadout file/)
   })
