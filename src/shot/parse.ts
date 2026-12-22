@@ -25,8 +25,8 @@ export interface ShotRelic {
   curses: [Read, Read, Read]
   /** The one of a kind relic these effects belong to, or 0. */
   unique: number
-  /** Where its first effect stands and how far its lines are apart, to find its picture. */
-  at: { x: number; y: number; step: number } | null
+  /** Where its first effect stands, how far its lines are apart (measured if `even`, else a guess) and how high they are. */
+  at: { x: number; y: number; step: number; h: number; even: boolean } | null
 }
 export const nothing = (): Read => ({ id: 0, sure: true, text: '', line: null })
 
@@ -236,11 +236,14 @@ export const tiered = (id: number) => TIERED.has(EFFECTS.get(id)?.name.replace(/
 const TIERED = new Set([...EFFECTS.values()].filter((f) => / \+\d$/.test(f.name)).map((f) => f.name.replace(/ \+\d$/, '')))
 export const letters = (s: string) => s.replace(/[^a-z]/gi, '').length
 
+/** The value that this part of the list stays below. */
+const part = (list: number[], share: number) => [...list].sort((a, b) => a - b)[Math.floor(list.length * share)] ?? 0
+
 /** Every relic in one picture. `slot` is a guess from the labels and the order. */
 export function relicsIn(lines: Line[]): ShotRelic[] {
   const labels = lines.flatMap((l) => (slotLine(l.text) ? [{ n: slotLine(l.text), l }] : []))
   const deepPage = lines.some((l) => /dep\w*\s+relics/i.test(l.text))
-  const groups: (Block & { slot: number | null })[] = []
+  const groups: (Block & { slot: number | null; x: number; h: number })[] = []
   for (const col of columns(named(lines))) {
     const mine = labels.filter(({ l }) => Math.abs(l.x - col[0]!.line.x) < l.h * 9).sort((a, b) => a.l.y - b.l.y)
     // Pages stacked in one picture each have their own three labels.
@@ -249,30 +252,31 @@ export function relicsIn(lines: Line[]): ShotRelic[] {
     const rest = col.filter((f) => !byLabel.some((b) => b.rows.includes(f)))
     // Lines far from a labeled page only matter if they make up another page.
     const main = rest.filter((f) => !f.name.curse)
-    groups.push(...byLabel)
+    // The icon in front is sometimes read as part of the text, which moves the start to the left, never to the right.
+    const x = part(col.map((f) => f.line.x), 0.65)
+    const h = part(col.map((f) => f.line.h), 0.5)
+    groups.push(...byLabel.map((b) => ({ ...b, x, h })))
     if (!main.length) continue
     const parts = blocks(main)
     const single = mine.filter((x) => !pages.flat().includes(x))
     const start = single[0] ? single[0].n - 1 : null
-    parts.forEach((part, i) => {
-      const from = part.rows[0]!.line.y
+    parts.forEach((one, i) => {
+      const from = one.rows[0]!.line.y
       const to = parts[i + 1]?.rows[0]!.line.y ?? Infinity
       const rows = rest.filter((f) => f.line.y >= from && f.line.y < to)
       // One relic alone, as when only the chosen one is described, keeps the slot it is labeled with.
       const slot = start === null ? null : parts.length > 1 ? (start > 2 ? 3 : 0) + i : start
-      groups.push({ ...part, rows, slot })
+      groups.push({ ...one, rows, slot, x, h })
     })
   }
   let next = deepPage ? 3 : 0
-  return groups.slice(0, 6).map(({ rows, slot, top, step }) => {
+  return groups.slice(0, 6).map(({ rows, slot, top, step, x, h }) => {
     const main = rows.filter((f) => !f.name.curse).slice(0, 3)
     const place = slot ?? next
     next = place + 1
     const deep = place > 2 || rows.some((f) => f.name.curse) || (main.length > 0 && main.some((f) => [...f.name.tiers.values()].flat().every((e) => e.pools && !(e.pools & bits(false)))))
     const effects = [nothing(), nothing(), nothing()] as ShotRelic['effects']
     const curses = [nothing(), nothing(), nothing()] as ShotRelic['curses']
-    const x = (main.length ? main : rows).map((f) => f.line.x).sort((a, b) => a - b).at(-1)!
-    const h = main.map((f) => f.line.h).sort((a, b) => a - b)[main.length >> 1] ?? rows[0]!.line.h
     let last = -1
     for (const [i, f] of main.entries()) {
       const at = step ? Math.round((f.line.y - top) / step) : i
@@ -298,7 +302,7 @@ export function relicsIn(lines: Line[]): ShotRelic[] {
       })
     const unique = uniqueNamed(effects.filter((e) => e.id).map((e) => EFFECTS.get(e.id)!.name))
     if (unique) unique.effects.forEach((id, i) => id && (effects[i] = { ...(effects.find((e) => EFFECTS.get(e.id)?.name === EFFECTS.get(id)?.name) ?? effects[i]!), id }))
-    return { slot: place, deep: unique?.deep ?? deep, color: unique?.color ?? null, effects, curses, unique: unique?.itemId ?? 0, at: { x, y: step ? top : (main[0] ?? rows[0]!).line.y, step: step || h * 4 } }
+    return { slot: place, deep: unique?.deep ?? deep, color: unique?.color ?? null, effects, curses, unique: unique?.itemId ?? 0, at: { x, y: step ? top : (main[0] ?? rows[0]!).line.y, step: step || h * 4, h, even: !!step } }
   })
 }
 
