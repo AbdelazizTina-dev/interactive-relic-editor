@@ -87,7 +87,7 @@ export function issues(r: RelicShape): Issue[] {
     })
   all.forEach((id, i) => {
     if (id && !fx(id).known)
-      out.push({ kind: 'unknown', slots: [i], text: `${q(id)} is not in this editor's data, so this relic cannot be checked. It can still be a real one from another version of the game.` })
+      out.push({ kind: 'unknown', slots: [i], text: `${q(id)} is not in this editor's data, so this relic cannot be checked. It may come from a mod or from another version of the game.` })
   })
   r.effects.forEach((id, i) => {
     const cu = r.curses[i]

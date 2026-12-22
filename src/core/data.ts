@@ -24,14 +24,14 @@ export const EFFECTS: ReadonlyMap<number, Effect> = effects
 /** Effects and curses that a rolled relic can have. */
 export const PICKABLE_EFFECTS: readonly Effect[] = [...effects.values()].filter((e) => e.pools !== 0)
 
-const otherNames = new Map(raw.otherNames as [number, string][])
 /**
- * Real saves hold effects that the original's tables do not list. They get an entry in EFFECTS
- * when a save with them is read, so that the relic can be shown and kept.
+ * Real saves can hold effects that the original's tables do not list, for example from the Daybreak mod.
+ * They get an entry in EFFECTS when a save with them is read, so that the relic can be shown and kept.
+ * The game's texts do have names for some of these numbers, but a mod gives them another meaning.
  */
 export function noteUnknownEffect(id: number, curse: boolean): void {
   if (!id || effects.has(id)) return
-  effects.set(id, { id, name: otherNames.get(id) ?? `Unknown effect ${id}`, group: -1, sort: Infinity, needsCurse: false, curse, users: 1023, pools: 0, known: false })
+  effects.set(id, { id, name: `Unknown effect ${id}`, group: -1, sort: Infinity, needsCurse: false, curse, users: 1023, pools: 0, known: false })
 }
 
 const vesselRows = raw.vessels as unknown as [number, string, number, Vessel['slots'], number][]
