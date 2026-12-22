@@ -1,9 +1,9 @@
-import { canCarryCurse, COLORS, EFFECTS, HEROES, relicName, settle } from '../core'
+import { canCarryCurse, COLORS, EFFECTS, HEROES, isUniqueRelic, relicName, settle } from '../core'
 import type { Color, Relic } from '../core'
 import { askDelete, clearSlot, duplicate, equipHeld, focusRelic, openSlot, repair, setColor, toggleFavorite, unequip, want } from './actions'
 import { Badge, Broken, frame, Star } from './art'
 import { FxBadge, Nest } from './bits'
-import { faults, issuesOf, UNIQUE_IDS, nameOf, worksFor } from './effects'
+import { faults, isBad, issuesOf, isUnsure, nameOf, worksFor } from './effects'
 import { usesOf } from './loadouts'
 import { use, useChar } from './store'
 
@@ -46,11 +46,11 @@ export function Focus({ r, at }: { r: Relic; at: number }) {
   const c = useChar()
   const hero = use((s) => s.hero)
   const bad = faults(c, r)
-  const hot = new Set(bad.flatMap((b) => b.slots))
+  const hot = new Set(bad.flatMap((b) => (b.kind === 'unknown' ? [] : b.slots)))
   const u = usesOf(c).get(r.handle)
   const others = [...(u?.heroes ?? []).filter((h) => h !== hero).map((h) => HEROES[h]!), ...(u?.presets ?? []).map((p) => `preset “${p}”`)]
   const empty = bad[0]?.kind === 'empty'
-  const fixed = bad.length && !empty ? settle(r) : r
+  const fixed = bad.some((b) => b.kind === 'id') ? settle(r) : r
   const fixable = fixed.itemId !== r.itemId && !issuesOf(fixed).length
 
   const pair = (i: number) => {
@@ -86,7 +86,7 @@ export function Focus({ r, at }: { r: Relic; at: number }) {
           <button className="fav" aria-pressed={r.favorite} aria-label="Favorite" title="Favorite" onClick={toggleFavorite}>
             <Star />
           </button>
-          {!UNIQUE_IDS.has(r.itemId) && (
+          {!isUniqueRelic(r) && (
             <div className="hues" role="group" aria-label="Relic color">
               {([0, 1, 2, 3] as Color[]).map((k) => (
                 <button key={k} aria-pressed={r.color === k} aria-label={COLORS[k]} title={`Make it ${COLORS[k].toLowerCase()}`} onClick={() => setColor(k)}>
@@ -101,7 +101,11 @@ export function Focus({ r, at }: { r: Relic; at: number }) {
         </div>
         {empty ? (
           <p className="verdict ok">Nothing in it yet. Choose at least one effect.</p>
-        ) : bad.length ? (
+        ) : isUnsure(c, r) ? (
+          <p className="verdict ok" role="note">
+            {bad[0]!.text}
+          </p>
+        ) : isBad(c, r) ? (
           <div className="verdict bad" role="alert" data-testid="illegal-warning">
             <Broken />
             <div>
@@ -112,7 +116,7 @@ export function Focus({ r, at }: { r: Relic; at: number }) {
               <p className="dim">
                 {fixable ? (
                   <>
-                    Its effects are fine, only its inner ID is wrong.{' '}
+                    
                     <button className="link" onClick={repair}>
                       Repair it
                     </button>
@@ -124,7 +128,7 @@ export function Focus({ r, at }: { r: Relic; at: number }) {
             </div>
           </div>
         ) : (
-          <p className="verdict ok">{UNIQUE_IDS.has(r.itemId) ? 'A unique relic. Its effects are fixed, so any change makes it illegal.' : 'The game could roll this relic.'}</p>
+          <p className="verdict ok">{isUniqueRelic(r) ? 'A unique relic. Its effects are fixed, so any change makes it illegal.' : 'The game could roll this relic.'}</p>
         )}
         {others.length > 0 && <p className="also">Also used by {others.join(', ')}. Changes apply there too.</p>}
       </div>

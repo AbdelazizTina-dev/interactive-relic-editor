@@ -1,5 +1,5 @@
 import { memo, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { COLORS, exportRelics, parseRelics, relicName } from '../core'
+import { COLORS, exportRelics, MAX_RELICS, parseRelics, relicName } from '../core'
 import type { Character, Color, Relic } from '../core'
 import { addRelics, askDelete, download, equip, focusRelic, newRelic, say } from './actions'
 import { Broken, frame, Goblet, Star } from './art'
@@ -11,8 +11,6 @@ import { get, set, use, useChar } from './store'
 import type { Filter, Sort } from './store'
 
 const PAGE = 120
-/** About where the game refuses to start an expedition because the relic storage is full. */
-const FULL = 1950
 let trayTop = 0
 
 const press = (r: Relic) => {
@@ -219,9 +217,9 @@ export function Tray() {
             <button onClick={() => save(c.relics)}>Export all</button>
           </div>
         ) : null}
-        {c.relics.length >= FULL - 50 && (
+        {c.relics.length >= MAX_RELICS - 50 && (
           <span className="problem" role="note">
-            {c.relics.length >= FULL ? 'Too many relics: the game will not start an expedition until you delete some.' : `The game stops at about ${FULL.toLocaleString('en')} relics.`}
+            {c.relics.length >= MAX_RELICS ? 'Too many relics: the game will not start an expedition until you delete some.' : `The game stops at about ${MAX_RELICS.toLocaleString('en')} relics.`}
           </span>
         )}
         <span className="n" title={plural(c.relics.length, 'relic')}>

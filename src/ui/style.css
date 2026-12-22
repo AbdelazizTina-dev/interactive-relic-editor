@@ -183,3 +183,4 @@ dialog h3{margin-top:18px}dialog>p{margin:10px 0}.deed{display:grid;gap:12px;mar
 @media(max-width:600px){.presets li{grid-template-columns:1fr}.presets form{flex-wrap:wrap}dialog{padding:14px 16px}dialog .diff>ul>li,.making details>ul>li{grid-template-columns:52px 1fr;}dialog li>button,dialog li>.hint{grid-column:2}.diff .nest,.making .nest{width:52px}}
 #foot b{font-weight:500}.key+b::before{content:":"}.detail .words:only-child{grid-column:1/-1}
 @media(max-width:899px){.key+b::before{content:""}#toast{bottom:20px}}
+.unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

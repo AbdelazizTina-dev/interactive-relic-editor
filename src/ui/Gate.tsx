@@ -77,7 +77,7 @@ export function Gate() {
       <footer>
         Unofficial fan project, not affiliated with FromSoftware or Bandai Namco. Built on the MIT licensed{' '}
         <a href="https://github.com/alfizari/Elden-Ring-Nightreign-Save-Editor">Nightreign Relic Editor</a> by alfizari and contributors, Copyright (c) 2024 Ahmed.{' '}
-        <a href={`${import.meta.env.BASE_URL}LICENSE-original.txt`}>License</a>
+        <a href={`${import.meta.env.BASE_URL}licenses.txt`}>Licenses</a>
       </footer>
     </section>
   )

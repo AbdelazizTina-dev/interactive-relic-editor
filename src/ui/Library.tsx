@@ -3,7 +3,7 @@ import { HEROES } from '../core'
 import type { Relic } from '../core'
 import { clearSlot, openSlot, place } from './actions'
 import { Badge, Broken } from './art'
-import { CATEGORIES, find, judge, nameOf } from './effects'
+import { CATEGORIES, find, judge } from './effects'
 import type { Row } from './effects'
 import { $ } from './flight'
 import { set, use } from './store'
@@ -47,12 +47,12 @@ export function Library({ r, slot }: { r: Relic; slot: number }) {
         data-testid="effect-option"
         data-fx={x.pick.id}
         aria-selected={i === cursor}
-        aria-label={`${nameOf(x.pick.id)}${why ? `. ${why.text}` : ''}`}
         onClick={() => pick(x, i)}
       >
         <Badge kind={x.f.cat} />
         <span className="fxn">
           <Name text={x.f.base} />
+          {x.pick.n > 0 && <span className="unseen"> +{x.pick.n}</span>}
           {why ? <small>{why.text}</small> : x.useful ? null : <small className="dim">Does nothing for {HEROES[hero]}</small>}
         </span>
         {(x.f.tiers.length > 1 || x.marks[0]!.n > 0) && (

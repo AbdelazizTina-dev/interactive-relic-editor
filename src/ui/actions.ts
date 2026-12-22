@@ -1,5 +1,5 @@
 /* Everything a click, a key or a drop can do. Each action makes a changed copy of the character. */
-import { COLORS, HEROES, MAX_PRESETS, MAX_PRESET_NAME, openSave, relicName, SaveError, settle } from '../core'
+import { COLORS, HEROES, MAX_PRESETS, MAX_PRESET_NAME, MAX_RELICS, openSave, presetRefusal, relicName, SaveError, settle } from '../core'
 import type { Character, Color, Hero, Relic, Slots, UniqueRelic } from '../core'
 import { preloadArt } from './art'
 import { isCurse, nameOf, nextGap, withEffect } from './effects'
@@ -68,7 +68,7 @@ export async function openFile(file: File): Promise<string> {
       try {
         read.push(save.read(c.slot))
       } catch (e) {
-        problems.push(`${c.name}: ${messageOf(e)}`)
+        problems.push(`Character ${c.slot + 1}: ${messageOf(e)}`)
       }
     if (!read.length) return problems[0] ?? 'There are no characters in this save.'
     set({ file: { name: file.name, bytes, save, characters: read.map((c) => ({ slot: c.slot, name: c.name })) }, docs: docsOf(read), char: read[0]!.slot })
@@ -211,7 +211,14 @@ function add(list: Relic[]): Relic[] {
   let n = newHandle()
   return list.map((r) => ({ ...r, handle: n-- }))
 }
+/** Says so when this many more relics would not fit in the game's storage. */
+function noRoom(n: number) {
+  const over = char().relics.length + n - MAX_RELICS
+  if (over > 0) say(`The game stores at most ${MAX_RELICS.toLocaleString('en')} relics, and this would be ${over} too many.`)
+  return over > 0
+}
 export function newRelic(color: Color, deep: boolean, slot: number | null = null) {
+  if (noRoom(1)) return
   const [r] = add([settle({ handle: 0, itemId: 0, color, deep, effects: [0, 0, 0], curses: [0, 0, 0], favorite: false })])
   let c: Character = { ...char(), relics: [r!, ...char().relics] }
   if (slot !== null) c = heroWith(get().hero, { loadouts: { ...hero().loadouts, [hero().vessel]: equipped().with(slot, r!.handle) as Slots } }, c)
@@ -220,19 +227,21 @@ export function newRelic(color: Color, deep: boolean, slot: number | null = null
   $('#q')?.focus({ preventScroll: true })
 }
 export function addUnique(u: UniqueRelic) {
+  if (noRoom(1)) return
   const [r] = add([{ handle: 0, itemId: u.itemId, color: u.color, deep: u.deep, effects: u.effects, curses: u.curses, favorite: false }])
   set({ ...edited({ ...char(), relics: [r!, ...char().relics] }), dialog: null })
   focusRelic(r!.handle)
 }
 export function addRelics(list: Relic[]) {
   if (!list.length) return say('There are no relics in that file.')
+  if (noRoom(list.length)) return
   const made = add(list)
   move({ ...edited({ ...char(), relics: [...made, ...char().relics] }), dialog: null, filter: 'all', tq: '', sort: 'found' })
   say(`Added ${plural(made.length, 'relic')}.`, true)
 }
 export function duplicate() {
   const r = relicOf(char(), get().relic)
-  if (!r) return
+  if (!r || noRoom(1)) return
   const [x] = add([{ ...r, favorite: false }])
   set(edited({ ...char(), relics: [x!, ...char().relics] }))
   focusRelic(x!.handle)
@@ -302,10 +311,9 @@ export function savePreset(name: string): string {
   const slots = equipped()
   const clean = name.trim().slice(0, MAX_PRESET_NAME)
   if (!clean) return 'Give it a name first.'
-  if (!slots.some(Boolean)) return 'This loadout is empty. Equip a relic first.'
   if (c.heroes.reduce((n, x) => n + x.presets.length, 0) >= MAX_PRESETS) return `A character can hold ${MAX_PRESETS} presets, and yours are full.`
-  const twin = h.presets.find((p) => p.vessel === h.vessel && p.slots.every((x, i) => x === slots[i]))
-  if (twin) return `“${twin.name}” already holds exactly this loadout.`
+  const no = presetRefusal({ vessel: h.vessel, slots }, h.presets)
+  if (no) return no
   const key = Math.min(0, ...c.heroes.flatMap((x) => x.presets.map((p) => p.key))) - 1
   move(edited(heroWith(get().hero, { presets: [...h.presets, { key, name: clean, vessel: h.vessel, slots: [...slots] }] })))
   return ''
@@ -320,8 +328,11 @@ export function equipPreset(key: number) {
 export function updatePreset(key: number) {
   const h = hero()
   const slots = equipped()
-  if (!slots.some(Boolean)) return say('This loadout is empty, and a preset needs at least one relic.')
-  if (h.presets.some((p) => p.key !== key && p.vessel === h.vessel && p.slots.every((x, i) => x === slots[i]))) return say('Another preset already holds exactly this loadout.')
+  const no = presetRefusal(
+    { vessel: h.vessel, slots },
+    h.presets.filter((p) => p.key !== key),
+  )
+  if (no) return say(no)
   move(edited(presetsWith((p) => [p.key === key ? { ...p, vessel: h.vessel, slots: [...slots] } : p])))
   say(`“${h.presets.find((p) => p.key === key)?.name}” now holds this loadout.`, true)
 }
@@ -359,8 +370,8 @@ export function importLoadouts(heroIndex: number, relics: Relic[], loadouts: [nu
   const h = c.heroes[heroIndex]!
   let key = Math.min(0, ...c.heroes.flatMap((x) => x.presets.map((p) => p.key))) - 1
   const room = MAX_PRESETS - c.heroes.reduce((n, x) => n + x.presets.length, 0)
-  const isTwin = (p: { vessel: number; slots: Slots }) => h.presets.some((x) => x.vessel === p.vessel && x.slots.every((id, i) => id === p.slots[i]))
-  const fresh = presets.map((p) => ({ name: p.name, vessel: p.vessel, slots: as(p.slots) })).filter((p) => p.slots.some(Boolean) && !isTwin(p)).slice(0, Math.max(0, room))
+  if (noRoom(made.length)) return
+  const fresh = presets.map((p) => ({ name: p.name, vessel: p.vessel, slots: as(p.slots) })).filter((p) => !presetRefusal(p, h.presets)).slice(0, Math.max(0, room))
   const now = heroWith(
     heroIndex,
     { loadouts: { ...h.loadouts, ...Object.fromEntries(loadouts.map(([v, l]) => [v, as(l)])) }, presets: [...h.presets, ...fresh.map((p) => ({ ...p, key: key-- }))] },

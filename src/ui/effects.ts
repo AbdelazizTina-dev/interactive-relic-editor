@@ -1,4 +1,4 @@
-import { canCarryCurse, EFFECTS, issues, UNIQUE_RELICS } from '../core'
+import { canCarryCurse, duplicateUniques, EFFECTS, issues, PICKABLE_EFFECTS } from '../core'
 import type { Character, Issue, Relic, Triple } from '../core'
 
 /* ---------- facts about a relic, remembered per relic object (relics are never changed in place) ---------- */
@@ -10,28 +10,18 @@ export function issuesOf(r: Relic): Issue[] {
 }
 export const sizeOf = (r: Relic) => r.effects.filter(Boolean).length
 
-export const UNIQUE_IDS: ReadonlySet<number> = new Set(UNIQUE_RELICS.map((u) => u.itemId))
 const copies = new WeakMap<Relic[], ReadonlySet<number>>()
-/** Second and later copies of unique relics, of which the game gives out one each. The oldest counts as the real one. */
-function copiesIn(c: Character): ReadonlySet<number> {
-  let out = copies.get(c.relics)
-  if (out) return out
-  const seen = new Set<number>()
-  const extra = new Set<number>()
-  for (const r of c.relics.toReversed()) {
-    if (!UNIQUE_IDS.has(r.itemId)) continue
-    if (seen.has(r.itemId)) extra.add(r.handle)
-    seen.add(r.itemId)
-  }
-  copies.set(c.relics, (out = extra))
-  return out
-}
 /** Everything wrong with a relic, also what only shows beside the others in the collection. */
 export function faults(c: Character, r: Relic): Issue[] {
-  if (!copiesIn(c).has(r.handle)) return issuesOf(r)
+  let extra = copies.get(c.relics)
+  if (!extra) copies.set(c.relics, (extra = duplicateUniques(c.relics)))
+  if (!extra.has(r.handle)) return issuesOf(r)
   return [...issuesOf(r), { kind: 'unique', slots: [], text: 'This is a second copy of a unique relic. The game gives out only one.' }]
 }
-export const isBad = (c: Character, r: Relic) => r.effects.some(Boolean) && faults(c, r).length > 0
+/** Certainly not a relic the game could have made. One with an effect we do not know is given the benefit of the doubt. */
+export const isBad = (c: Character, r: Relic) => r.effects.some(Boolean) && faults(c, r).some((x) => x.kind !== 'unknown')
+/** An effect missing from our data: the relic can be neither confirmed nor called illegal. */
+export const isUnsure = (c: Character, r: Relic) => !isBad(c, r) && faults(c, r).some((x) => x.kind === 'unknown')
 export const nameOf = (id: number) => EFFECTS.get(id)?.name ?? `Unknown effect ${id}`
 export const isCurse = (id: number) => !!EFFECTS.get(id)?.curse
 export const worksFor = (id: number, hero: number) => {
@@ -66,7 +56,7 @@ export const kindOf = (id: number) => (EFFECTS.has(id) ? categoryOf(split(nameOf
 
 const FAMILIES: Family[] = (() => {
   const seen = new Map<string, Family>()
-  for (const f of EFFECTS.values()) {
+  for (const f of PICKABLE_EFFECTS) {
     const { base, tier } = split(f.name)
     const key = base + (f.curse ? '~' : '')
     let fam = seen.get(key)
@@ -96,7 +86,7 @@ export function nextGap(r: Relic): number | null {
   const e = r.effects.indexOf(0)
   return e < 0 ? null : e
 }
-const ALL_CURSES = [...EFFECTS.values()].filter((f) => f.curse).map((f) => f.id)
+const ALL_CURSES = PICKABLE_EFFECTS.filter((f) => f.curse).map((f) => f.id)
 /** What would be wrong with it, leaving out a curse that is still to be chosen. */
 export function objection(r: Relic, slot: number, id: number): Issue | null {
   const x = withEffect(r, slot, id)
