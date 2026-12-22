@@ -1,0 +1,13 @@
+node_modules
+dist
+*.tsbuildinfo
+test-results
+playwright-report
+
+# Real saves belong to players and never go in this repository.
+*.sl2
+*.sl2.*
+*.co2
+memory.dat
+*.log
+.DS_Store
