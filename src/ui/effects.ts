@@ -1,5 +1,5 @@
-import { canCarryCurse, EFFECTS, issues } from '../core'
-import type { Issue, Relic, Triple } from '../core'
+import { canCarryCurse, EFFECTS, issues, UNIQUE_RELICS } from '../core'
+import type { Character, Issue, Relic, Triple } from '../core'
 
 /* ---------- facts about a relic, remembered per relic object (relics are never changed in place) ---------- */
 const known = new WeakMap<Relic, Issue[]>()
@@ -9,7 +9,29 @@ export function issuesOf(r: Relic): Issue[] {
   return x
 }
 export const sizeOf = (r: Relic) => r.effects.filter(Boolean).length
-export const isBad = (r: Relic) => r.effects.some(Boolean) && issuesOf(r).length > 0
+
+export const UNIQUE_IDS: ReadonlySet<number> = new Set(UNIQUE_RELICS.map((u) => u.itemId))
+const copies = new WeakMap<Relic[], ReadonlySet<number>>()
+/** Second and later copies of unique relics, of which the game gives out one each. The oldest counts as the real one. */
+function copiesIn(c: Character): ReadonlySet<number> {
+  let out = copies.get(c.relics)
+  if (out) return out
+  const seen = new Set<number>()
+  const extra = new Set<number>()
+  for (const r of c.relics.toReversed()) {
+    if (!UNIQUE_IDS.has(r.itemId)) continue
+    if (seen.has(r.itemId)) extra.add(r.handle)
+    seen.add(r.itemId)
+  }
+  copies.set(c.relics, (out = extra))
+  return out
+}
+/** Everything wrong with a relic, also what only shows beside the others in the collection. */
+export function faults(c: Character, r: Relic): Issue[] {
+  if (!copiesIn(c).has(r.handle)) return issuesOf(r)
+  return [...issuesOf(r), { kind: 'unique', slots: [], text: 'This is a second copy of a unique relic. The game gives out only one.' }]
+}
+export const isBad = (c: Character, r: Relic) => r.effects.some(Boolean) && faults(c, r).length > 0
 export const nameOf = (id: number) => EFFECTS.get(id)?.name ?? `Unknown effect ${id}`
 export const isCurse = (id: number) => !!EFFECTS.get(id)?.curse
 export const worksFor = (id: number, hero: number) => {

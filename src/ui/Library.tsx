@@ -47,6 +47,7 @@ export function Library({ r, slot }: { r: Relic; slot: number }) {
         data-testid="effect-option"
         data-fx={x.pick.id}
         aria-selected={i === cursor}
+        aria-label={`${nameOf(x.pick.id)}${why ? `. ${why.text}` : ''}`}
         onClick={() => pick(x, i)}
       >
         <Badge kind={x.f.cat} />
@@ -55,19 +56,17 @@ export function Library({ r, slot }: { r: Relic; slot: number }) {
           {why ? <small>{why.text}</small> : x.useful ? null : <small className="dim">Does nothing for {HEROES[hero]}</small>}
         </span>
         {(x.f.tiers.length > 1 || x.marks[0]!.n > 0) && (
-          <span className="tiers">
+          <span className="tiers" aria-hidden="true">
             {x.marks.map((t) => (
-              <button
+              <span
                 key={t.id}
-                tabIndex={-1}
                 data-fx={t.id}
                 className={`${t.why ? 'bad' : ''}${t.id === x.pick.id ? ' on' : ''}`}
                 title={t.why?.text}
-                aria-label={nameOf(t.id)}
                 onClick={(e) => (e.stopPropagation(), pick(x, i, t.id))}
               >
-                {t.n ? `+${t.n}` : '+0'}
-              </button>
+                +{t.n}
+              </span>
             ))}
           </span>
         )}

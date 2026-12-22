@@ -3,21 +3,23 @@ import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { relicName } from '../core'
 import type { Relic } from '../core'
-import { set } from './store'
+import { set, useChar } from './store'
 import { Badge, Broken, frame, Gem } from './art'
-import { isBad, issuesOf, kindOf, nameOf } from './effects'
+import { faults, isBad, kindOf, nameOf } from './effects'
 
 export const FxBadge = ({ id }: { id: number }) => <Badge kind={id ? kindOf(id) : ''} />
 
-export const Flag = ({ r }: { r: Relic }) =>
-  isBad(r) ? (
-    <span className="flag" title={issuesOf(r)[0]!.text}>
+export function Flag({ r }: { r: Relic }) {
+  const c = useChar()
+  return isBad(c, r) ? (
+    <span className="flag" title={faults(c, r)[0]!.text}>
       <Broken />
       <i>Illegal</i>
     </span>
   ) : r.effects.some(Boolean) ? null : (
     <span className="hint">No effects yet</span>
   )
+}
 
 /** A relic's picture, followed as it moves between places. */
 export const Nest = ({ r, as = 'r' }: { r: Relic; as?: string }) => (

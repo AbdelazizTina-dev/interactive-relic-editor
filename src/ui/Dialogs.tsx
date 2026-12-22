@@ -4,7 +4,7 @@ import type { Color, Relic, Slots, UniqueRelic } from '../core'
 import { addUnique, deleteRelics, download, importLoadouts, markWritten, messageOf, newRelic, putBack } from './actions'
 import { Broken, Gem } from './art'
 import { EffectLines, Flag, Modal } from './bits'
-import { isBad, nameOf } from './effects'
+import { isBad, issuesOf, nameOf } from './effects'
 import { compare, plural, relicOf, usesOf } from './loadouts'
 import { set, use, useChar } from './store'
 
@@ -29,9 +29,8 @@ function SaveDialog() {
   const all = useMemo(() => Object.values(docs).map((d) => ({ d, x: compare(d.original, d.now) })), [docs])
   const dirty = all.filter((a) => a.x.count)
   const total = dirty.reduce((n, a) => n + a.x.count, 0)
-  const touched = dirty.flatMap((a) => [...a.x.added, ...a.x.changed.map((c) => c.now)])
   const unfinished = Object.values(docs).flatMap((d) => d.now.relics.filter((r) => !r.effects.some(Boolean) && !d.original.relics.includes(r)))
-  const illegal = touched.filter(isBad).length
+  const illegal = dirty.reduce((n, a) => n + [...a.x.added, ...a.x.changed.map((c) => c.now)].filter((r) => isBad(a.d.now, r)).length, 0)
   const steamId = file.save?.steamId
   const resign = !!steamId && steam !== steamId
   const badSteam = resign && !/^7656\d{13}$/.test(steam)
@@ -269,7 +268,7 @@ function LoadoutsDialog({ text }: { text: string }) {
   const f = data.file
   const vessels = (Object.entries(f.loadouts) as unknown as [string, Slots][]).filter(([, l]) => l.some(Boolean)).map(([v, l]) => ({ id: +v, l }))
   const usable = (v: number) => c.vessels.includes(v) && !!c.heroes[f.hero]!.loadouts[v]
-  const bad = f.relics.filter(isBad).length
+  const bad = f.relics.filter((r) => issuesOf(r).length).length
   const box = (key: string, label: string, vessel: number) => (
     <label key={key}>
       <input

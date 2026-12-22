@@ -1,13 +1,12 @@
-import { canCarryCurse, COLORS, EFFECTS, HEROES, relicName, settle, UNIQUE_RELICS } from '../core'
+import { canCarryCurse, COLORS, EFFECTS, HEROES, relicName, settle } from '../core'
 import type { Color, Relic } from '../core'
 import { askDelete, clearSlot, duplicate, equipHeld, focusRelic, openSlot, repair, setColor, toggleFavorite, unequip, want } from './actions'
 import { Badge, Broken, frame, Star } from './art'
 import { FxBadge, Nest } from './bits'
-import { issuesOf, nameOf, worksFor } from './effects'
+import { faults, issuesOf, UNIQUE_IDS, nameOf, worksFor } from './effects'
 import { usesOf } from './loadouts'
 import { use, useChar } from './store'
 
-const uniques = new Set(UNIQUE_RELICS.map((u) => u.itemId))
 
 function Socket({ i, text, id, note, bad }: { i: number; text: string; id: number; note?: string | undefined; bad: boolean }) {
   const active = use((s) => s.slot === i)
@@ -46,7 +45,7 @@ const Locked = ({ why }: { why: string }) => (
 export function Focus({ r, at }: { r: Relic; at: number }) {
   const c = useChar()
   const hero = use((s) => s.hero)
-  const bad = issuesOf(r)
+  const bad = faults(c, r)
   const hot = new Set(bad.flatMap((b) => b.slots))
   const u = usesOf(c).get(r.handle)
   const others = [...(u?.heroes ?? []).filter((h) => h !== hero).map((h) => HEROES[h]!), ...(u?.presets ?? []).map((p) => `preset “${p}”`)]
@@ -87,7 +86,7 @@ export function Focus({ r, at }: { r: Relic; at: number }) {
           <button className="fav" aria-pressed={r.favorite} aria-label="Favorite" title="Favorite" onClick={toggleFavorite}>
             <Star />
           </button>
-          {!uniques.has(r.itemId) && (
+          {!UNIQUE_IDS.has(r.itemId) && (
             <div className="hues" role="group" aria-label="Relic color">
               {([0, 1, 2, 3] as Color[]).map((k) => (
                 <button key={k} aria-pressed={r.color === k} aria-label={COLORS[k]} title={`Make it ${COLORS[k].toLowerCase()}`} onClick={() => setColor(k)}>
@@ -125,7 +124,7 @@ export function Focus({ r, at }: { r: Relic; at: number }) {
             </div>
           </div>
         ) : (
-          <p className="verdict ok">{uniques.has(r.itemId) ? 'A unique relic. Its effects are fixed, so any change makes it illegal.' : 'The game could roll this relic.'}</p>
+          <p className="verdict ok">{UNIQUE_IDS.has(r.itemId) ? 'A unique relic. Its effects are fixed, so any change makes it illegal.' : 'The game could roll this relic.'}</p>
         )}
         {others.length > 0 && <p className="also">Also used by {others.join(', ')}. Changes apply there too.</p>}
       </div>

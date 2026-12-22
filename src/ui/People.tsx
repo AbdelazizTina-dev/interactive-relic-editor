@@ -51,7 +51,7 @@ export function People() {
           const h = c.heroes[i]!
           const v = VESSELS.get(h.vessel)
           const l = slotsOf(h).map((id) => relicOf(c, id))
-          const bad = l.filter((r) => r && isBad(r)).length
+          const bad = l.filter((r) => r && isBad(c, r)).length
           const dot = (s: number) =>
             l[s] ? (
               <Nest key={s} r={l[s]} />

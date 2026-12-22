@@ -59,7 +59,7 @@ export function Presets() {
                 )}
                 <span>
                   {v?.name ?? 'Unknown vessel'}
-                  {relics.some((r) => r && isBad(r)) && <Broken />}
+                  {relics.some((r) => r && isBad(c, r)) && <Broken />}
                 </span>
               </div>
               <span className="mini" aria-hidden="true">

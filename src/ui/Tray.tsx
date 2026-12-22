@@ -1,6 +1,6 @@
 import { memo, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { COLORS, exportRelics, parseRelics, relicName } from '../core'
-import type { Color, Relic } from '../core'
+import type { Character, Color, Relic } from '../core'
 import { addRelics, askDelete, download, equip, focusRelic, newRelic, say } from './actions'
 import { Broken, frame, Goblet, Star } from './art'
 import { EffectLines, Flag, Nest, OpenText } from './bits'
@@ -27,14 +27,14 @@ const press = (r: Relic) => {
     $(`[data-relic="${r.handle}"]`)?.focus({ preventScroll: true })
   }
 }
-const Cell = memo(({ r, on, used, ticked }: { r: Relic; on: boolean; used: boolean; ticked: boolean | null }) => (
+const Cell = memo(({ r, bad, on, used, ticked }: { r: Relic; bad: boolean; on: boolean; used: boolean; ticked: boolean | null }) => (
   <li>
     <button
       className={`tile ${frame(r)}${ticked ? ' ticked' : ''}`}
       data-testid="relic-cell"
       data-relic={r.handle}
       aria-pressed={ticked ?? on}
-      aria-label={`${relicName(r)}: ${r.effects.filter(Boolean).map(nameOf).join('; ')}${isBad(r) ? ' (illegal)' : ''}`}
+      aria-label={`${relicName(r)}: ${r.effects.filter(Boolean).map(nameOf).join('; ')}${bad ? ' (illegal)' : ''}`}
       onClick={() => press(r)}
       onPointerEnter={(e) => e.pointerType === 'mouse' && hover(r, e.currentTarget)}
       onFocus={(e) => e.currentTarget.matches(':focus-visible') && hover(r, e.currentTarget)}
@@ -42,7 +42,7 @@ const Cell = memo(({ r, on, used, ticked }: { r: Relic; on: boolean; used: boole
       onBlur={() => hover(null)}
     >
       <Nest r={r} />
-      {isBad(r) && <Broken />}
+      {bad && <Broken />}
       {used && <Goblet />}
       {r.favorite && <Star />}
     </button>
@@ -91,8 +91,8 @@ const ORDER: Record<Sort, ((a: Relic, b: Relic) => number) | null> = {
   effects: (a, b) => sizeOf(b) - sizeOf(a),
   color: (a, b) => a.color - b.color || sizeOf(b) - sizeOf(a),
 }
-const passes = (r: Relic, f: Filter) =>
-  f === 'all' || (f === 'deep' ? r.deep : f === 'illegal' ? isBad(r) : f === 'favorite' ? r.favorite : r.color === +f)
+const passes = (c: Character, r: Relic, f: Filter) =>
+  f === 'all' || (f === 'deep' ? r.deep : f === 'illegal' ? isBad(c, r) : f === 'favorite' ? r.favorite : r.color === +f)
 
 export function Tray() {
   const c = useChar()
@@ -111,14 +111,14 @@ export function Tray() {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean)
     const list = c.relics.filter((r) => {
       if (l.includes(r.handle)) return false
-      if (wanted !== null ? refusal(h.vessel, wanted, r) : !passes(r, filter)) return false
+      if (wanted !== null ? refusal(h.vessel, wanted, r) : !passes(c, r, filter)) return false
       if (!words.length) return true
       const text = [relicName(r), ...r.effects.filter(Boolean).map(nameOf), ...r.curses.filter(Boolean).map(nameOf)].join('\n').toLowerCase()
       return words.every((w) => text.includes(w))
     })
     const by = ORDER[sort]
     return by ? list.sort(by) : list
-  }, [c.relics, l, wanted, h.vessel, filter, query, sort])
+  }, [c, l, wanted, h.vessel, filter, query, sort])
   const used = usesOf(c)
 
   // The grid grows as it is scrolled, and starts again whenever the list behind it is another one.
@@ -185,7 +185,7 @@ export function Tray() {
         }}
       >
         {pool.slice(0, shown).map((r) => (
-          <Cell key={r.handle} r={r} on={relic === r.handle} used={used.has(r.handle)} ticked={picked && picked.has(r.handle)} />
+          <Cell key={r.handle} r={r} bad={isBad(c, r)} on={relic === r.handle} used={used.has(r.handle)} ticked={picked && picked.has(r.handle)} />
         ))}
         {!pool.length && <li className="none">{query || filter !== 'all' ? 'No relics match that.' : 'No relics fit here.'}</li>}
       </ul>

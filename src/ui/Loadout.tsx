@@ -75,7 +75,7 @@ function Stage() {
               >
                 <Pool c={color} />
                 {x && <Nest key={id} r={x} />}
-                {x && isBad(x) && <Broken />}
+                {x && isBad(c, x) && <Broken />}
               </button>
             </li>
           )
