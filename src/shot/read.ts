@@ -2,8 +2,8 @@
 import { createWorker, OEM, PSM } from 'tesseract.js'
 import type { Worker } from 'tesseract.js'
 import type { Color } from '../core'
-import { relicsIn } from './parse'
-import type { Line, ShotRelic } from './parse'
+import { letters, readLine, relicsIn, tiered } from './parse'
+import type { Line, Read, ShotRelic } from './parse'
 
 let reader: Promise<Worker> | null = null
 /** The reader is large, so it is loaded the first time it is needed. The page may not fetch, hence scripts for all of it. */
@@ -17,13 +17,17 @@ function start(): Promise<Worker> {
     const whole = (url: string) => new URL(url, document.baseURI).href
     const packed = atob(english.default.slice(english.default.indexOf(',') + 1))
     const data = Uint8Array.from(packed, (c) => c.charCodeAt(0))
-    const w = await createWorker([{ code: 'eng', data }] as never, OEM.LSTM_ONLY, {
+    // tesseract.js 7 sends this twice: first for the data, then for the name, which it wrongly takes from `data` too.
+    const lang: { code: string; data: Uint8Array | string } = { code: 'eng', data }
+    const w = await createWorker([lang] as never, OEM.LSTM_ONLY, {
       workerPath: whole(worker.default),
       corePath: whole(core.default),
       workerBlobURL: false,
       cacheMethod: 'none',
+      logger: (m) => {
+        if (m.status === 'loading language traineddata') lang.data = 'eng'
+      },
     })
-    await w.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT })
     return w
   })()
   reader.catch(() => (reader = null))
@@ -114,19 +118,51 @@ function colorAt(img: ImageBitmap, r: ShotRelic): Color | null {
 
 export interface Picture {
   relics: ShotRelic[]
+  /** Every line that was read, for tests of parse.ts without pictures. */
+  lines: Line[]
   /** Cut from the picture, to compare with what was read. By line. */
   cut: Map<Line, string>
+}
+
+/** Looks closer at every line that is unsure, seems empty or ends in a number. */
+async function again(img: ImageBitmap, worker: Worker, relics: ShotRelic[]) {
+  await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE })
+  const look = async (r: ShotRelic, was: Read, curse: boolean): Promise<Read> => {
+    if (!was.line || (was.id && was.sure && !tiered(was.id))) return was
+    const { x, y, h } = was.line
+    const left = Math.max(0, x - h * 0.6)
+    const top = Math.max(0, y - h * 0.8)
+    const c = canvas(Math.min(img.width - left, h * 46), Math.min(img.height - top, h * 2.6))
+    pen(c).drawImage(img, -left, -top)
+    const part = await createImageBitmap(c)
+    // The reader was trained on letters about 30 pixels high.
+    const { data } = await worker.recognize(clean(part, Math.max(1, Math.min(4, 34 / h))))
+    part.close()
+    const now = readLine(data.text.trim(), r.deep, curse, was.line)
+    // Both looks have to agree on the number behind the name.
+    if (was.sure && was.id) return now?.id === was.id ? was : { ...was, sure: false }
+    if (now && (now.sure || !was.id)) return now
+    return !was.id && data.confidence > 45 && letters((data.text.match(/[a-z]{4,}/gi) ?? []).join('')) > 7 ? { ...was, sure: false, text: data.text.trim() } : was
+  }
+  for (const r of relics) {
+    for (const i of [0, 1, 2]) {
+      r.effects[i] = await look(r, r.effects[i]!, false)
+      r.curses[i] = await look(r, r.curses[i]!, true)
+    }
+  }
 }
 
 export async function readPicture(file: Blob): Promise<Picture> {
   const img = await createImageBitmap(file)
   const worker = await start()
-  const first = Math.max(0.6, Math.min(2.2, img.width < 1000 ? 2 : 2800 / img.width))
+  const first = Math.max(0.6, Math.min(3.3, 2800 / img.width))
   let relics: ShotRelic[] = []
+  let lines: Line[] = []
+  await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT })
   for (const k of [first, first * 1.5]) {
     if (img.width * img.height * k * k > 24e6) break
     const { data } = await worker.recognize(clean(img, k), {}, { blocks: true, text: false })
-    const lines: Line[] = (data.blocks ?? []).flatMap((b) =>
+    lines = (data.blocks ?? []).flatMap((b) =>
       b.paragraphs.flatMap((p) =>
         p.lines.map((l) => {
           const words = l.words.filter((w) => /[a-z]{2}/i.test(w.text))
@@ -140,6 +176,7 @@ export async function readPicture(file: Blob): Promise<Picture> {
     relics = relicsIn(lines)
     if (relics.length) break
   }
+  await again(img, worker, relics)
   const cut = new Map<Line, string>()
   for (const r of relics) {
     r.color ??= colorAt(img, r)
@@ -153,5 +190,5 @@ export async function readPicture(file: Blob): Promise<Picture> {
     }
   }
   img.close()
-  return { relics, cut }
+  return { relics, lines, cut }
 }
