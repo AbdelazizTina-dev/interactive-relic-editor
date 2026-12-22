@@ -153,7 +153,7 @@ export function Tray() {
               {chip('favorite', 'Favorites', <Star />)}
             </div>
             <label className="sort">
-              <span aria-hidden="true">↓</span>
+              <i aria-hidden="true" />
               <select value={sort} aria-label="Sort" onChange={(e) => set({ sort: e.target.value as Sort })}>
                 <option value="found">Order Found</option>
                 <option value="effects">Most Effects</option>

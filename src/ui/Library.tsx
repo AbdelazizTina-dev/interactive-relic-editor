@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { HEROES } from '../core'
 import type { Relic } from '../core'
 import { clearSlot, openSlot, place } from './actions'
@@ -29,6 +29,8 @@ export function Library({ r, slot }: { r: Relic; slot: number }) {
   const list = [...good, ...bad]
   const cursor = Math.min(q ? Math.max(rawCursor, 0) : rawCursor, list.length - 1)
   const curse = slot > 2
+  /** The effect whose broken rule is spelled out. */
+  const [told, setTold] = useState('')
 
   useEffect(() => {
     const el = $('#fxlist')
@@ -53,7 +55,7 @@ export function Library({ r, slot }: { r: Relic; slot: number }) {
         <span className="fxn">
           <Name text={x.f.base} />
           {x.pick.n > 0 && <span className="unseen"> +{x.pick.n}</span>}
-          {why ? <small>{why.text}</small> : x.useful ? null : <small className="dim">Does nothing for {HEROES[hero]}</small>}
+          {why ? <small className={told === x.f.base ? undefined : 'unseen'}>{why.text}</small> : x.useful ? null : <small className="dim">Does nothing for {HEROES[hero]}</small>}
         </span>
         {(x.f.tiers.length > 1 || x.marks[0]!.n > 0) && (
           <span className="tiers" aria-hidden="true">
@@ -68,6 +70,11 @@ export function Library({ r, slot }: { r: Relic; slot: number }) {
                 +{t.n}
               </span>
             ))}
+          </span>
+        )}
+        {why && (
+          <span className="tell" aria-hidden="true" title={told === x.f.base ? undefined : 'Why does this break the rules?'} onClick={(e) => (e.stopPropagation(), setTold(told === x.f.base ? '' : x.f.base))}>
+            <Broken />
           </span>
         )}
       </li>
