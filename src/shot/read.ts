@@ -5,6 +5,20 @@ import type { Color } from '../core'
 import { letters, readLine, relicsIn, delicate, plainOne } from './parse'
 import type { Line, Read, ShotRelic } from './parse'
 
+/** A reason the player can act on. */
+export class PictureError extends Error {
+  override name = 'PictureError'
+}
+
+/** Some viewers, such as a preview inside another app, forbid what the text reader is made of. It would then wait forever. */
+function allowed() {
+  try {
+    new WebAssembly.Module(Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0))
+  } catch {
+    throw new PictureError('The place this page is open in does not let it read text from pictures. Open it in a browser such as Chrome, Edge or Firefox.')
+  }
+}
+
 let reader: Promise<Worker> | null = null
 /** The reader is large, so it is loaded the first time it is needed. The page may not fetch, hence scripts for all of it. */
 function start(): Promise<Worker> {
@@ -191,8 +205,14 @@ function tidy(found: { text: string; bbox: Bbox; baseline: { y0: number; y1: num
 interface Bbox { x0: number; y0: number; x1: number; y1: number }
 
 export async function readPicture(file: Blob): Promise<Picture> {
-  const img = await createImageBitmap(file)
-  const worker = await start()
+  allowed()
+  const img = await createImageBitmap(file).catch(() => {
+    throw new PictureError('This kind of picture cannot be opened here. Save it as PNG or JPEG and try again.')
+  })
+  const worker = await start().catch((e: unknown) => {
+    console.error(e)
+    throw new PictureError('The text reader did not start. Reload the page, or open it in a browser such as Chrome, Edge or Firefox.')
+  })
   const first = Math.max(0.6, Math.min(3.3, 2800 / img.width))
   let relics: ShotRelic[] = []
   let lines: Line[] = []
