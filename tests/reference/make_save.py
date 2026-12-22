@@ -107,7 +107,7 @@ def build_character(rng, data, roller, name, relic_count, preset_count, broken_r
         entries = [e for e in entries if e[0] != handle]
         relics = [r for r in relics if r[0] != handle]
 
-    out = bytearray(struct.pack("<I", 0x00100010) + b"\x34\x01" + rng.randbytes(14))
+    out = bytearray(struct.pack("<I", 0x00100010) + b"\x34\x01\0\0" + rng.randbytes(12))
     out += b"".join(states)
     out += rng.randbytes(0x94 - 64) + struct.pack("<I", 1234) + rng.randbytes(60)  # sigs sit 64 before the name
     name_at = len(out)

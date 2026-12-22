@@ -31,6 +31,14 @@ export function makeSave(label: string, ...args: string[]): TestSave {
   return { label, path, bytes: new Uint8Array(readFileSync(path)), real: false }
 }
 
+let files = 0
+/** Puts a save on disk, outside the repository, for the original to open. */
+export function scratchFile(bytes: Uint8Array): string {
+  const path = join(scratch, `file-${++files}.sav`)
+  writeFileSync(path, bytes)
+  return path
+}
+
 export function testSaves(): TestSave[] {
   if (!hasOriginal) return []
   const saves = [makeSave('made-up PC save', '--platform', 'pc'), makeSave('made-up PS4 save', '--platform', 'ps', '--seed', '2')]

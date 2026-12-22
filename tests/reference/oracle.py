@@ -99,6 +99,15 @@ def main(argv=None):
             reparse()
         elif kind == "renamePreset":
             loadouts.rename_preset(op["preset"], op["name"])
+        elif kind == "removePresetNamed":
+            loadouts.remove_preset(next(p["index"] for p in loadouts.all_presets
+                                        if p["name"] == op["name"] and p["hero_type"] == op["hero"]))
+            reparse()
+        elif kind == "presetRelicNamed":
+            index = next(p["index"] for p in loadouts.all_presets
+                         if p["name"] == op["name"] and p["hero_type"] == op["hero"])
+            loadouts.replace_preset_relic(op["hero"], op["slot"], op["handle"], preset_index=index)
+            reparse()
         elif kind == "renamePresetNamed":
             index = next(p["index"] for p in loadouts.all_presets if p["name"] == op["from"])
             loadouts.rename_preset(index, op["name"])
