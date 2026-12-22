@@ -188,6 +188,16 @@ function columns(found: Found[]): Found[][] {
     if (last && f.line.x - last.at(-1)!.line.x < f.line.h * 16) last.push(f)
     else out.push([f])
   }
+  // A line read together with the picture beside it seems to start there. It belongs to the column on its right.
+  for (const c of [...out]) {
+    const [f] = c
+    if (c.length > 1 || f!.sure) continue
+    const home = out.filter((o) => o.length > 2 && o[0]!.line.x > f!.line.x && o[0]!.line.x - f!.line.x < o[0]!.line.h * 35)[0]
+    if (!home) continue
+    out.splice(out.indexOf(c), 1)
+    const { x, h } = home[home.length >> 1]!.line
+    if (home.every((o) => Math.abs(o.line.y - f!.line.y) > h * 1.5)) home.push({ ...f!, line: { ...f!.line, x, h } })
+  }
   // What stands right under an effect is the rest of its name, not another effect.
   return out.map((c) => {
     const rows = c.sort((a, b) => a.line.y - b.line.y)

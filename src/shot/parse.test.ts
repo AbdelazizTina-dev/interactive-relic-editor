@@ -62,6 +62,13 @@ describe('other screens', () => {
     expect(got.map((r) => names(r)[0])).toEqual([...mild, ...deep].map((r) => r[0]))
     expect(got.some((r) => r.guessed)).toBe(false)
   })
+  it('takes a line that was read together with the picture beside it into its column', () => {
+    const own = page(243, [['Vigor +3'], ['Strength +2'], ['', 'Improved Initial Standard Attack', 'Dexterity +1']]).filter((l) => l.text)
+    const got = combine([relicsIn([...own, { text: 'OC e | [El Fire Artack Power Up +1', x: 560, y: 684, h: 60 }])])
+    expect(got.map((r) => r.slot)).toEqual([0, 1, 2])
+    expect(names(got[2]!)).toEqual(['Fire Attack Power Up +1', 'Improved Initial Standard Attack', 'Dexterity +1'])
+    expect(got[2]!.effects[0].sure).toBe(false)
+  })
   it('takes the worn relic, not the one pointed at in the list', () => {
     const one = (x: number, all: string[]) => all.map((t, i) => say(t, x, 818 + i * 60))
     const got = relicsIn([say('Relic Rites', 141, 63), say('Slot 2', 114, 237), say('All Relics', 926, 176), ...one(274, ['Vigor +3', 'Strength +2']), ...one(1112, ['Mind +1', 'Arcane +1'])])
