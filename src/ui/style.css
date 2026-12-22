@@ -159,7 +159,7 @@ dialog .diff>ul>li,.making details>ul>li{display:grid;grid-template-columns:72px
 @media(pointer:coarse){.tiers button{min-width:42px;height:44px}.cats button,.hues button{min-height:44px;min-width:40px}.x{width:44px}}
 @media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
 /* short laptop windows: keep all six slots in view even under a long warning */
-@media(min-width:900px) and (max-height:780px){#foot{height:46px;padding-bottom:6px}.focusbox{margin-top:calc(var(--u)*6);row-gap:8px}.sockets{gap:4px}.sockets .sel{min-height:42px;padding-block:2px}}
+@media(min-width:900px) and (max-height:780px){.verdict .dim:not(:has(button)){display:none}#foot{height:46px;padding-bottom:6px}.focusbox{margin-top:calc(var(--u)*6);row-gap:8px}.sockets{gap:4px}.sockets .sel{min-height:42px;padding-block:2px}}
 
 /* added with the real app: characters, presets, dialogs */
 .tray-grid .ticked{outline:2px solid #e6eeff;box-shadow:0 0 18px #8fb0ff}.tray-grid .star{position:absolute;right:4px;bottom:4px;width:calc(var(--u)*17);min-width:11px}
