@@ -116,6 +116,7 @@ button:hover>.key,button.key:hover{background:#5673bd}
 .fx:hover{background:linear-gradient(90deg,#7f9cec4d,#7f9cec14)}.fx[aria-selected=true]{background:linear-gradient(90deg,transparent,#dbe6ff 5%,#c4d3ff 40%,transparent 95%) 0 100%/100% 1px no-repeat,radial-gradient(60% 140% at 25% 100%,#6f92ff8c,transparent),linear-gradient(90deg,#5f80da4d,transparent 90%)}
 .fxn{flex:1;line-height:1.18}.fxn b{font-weight:600;color:#fff}.fxn small{display:block;font-size:max(14.5px,.88em);color:var(--ember)}.fxn small.dim{color:var(--mute)}
 .tiers{display:flex;gap:2px;flex:none}.tiers span{min-width:34px;height:32px;display:grid;place-items:center;cursor:pointer;color:var(--mute)}.tiers .on{color:#fff;background:linear-gradient(90deg,transparent,#e6eeff,transparent) 0 100%/100% 1px no-repeat,radial-gradient(60% 80% at 50% 90%,#7f9fffb3,transparent)}.tiers span:hover{color:#fff;background:radial-gradient(60% 80% at 50% 60%,#8fb0ffb3,transparent)}.tiers .bad{text-decoration:underline dashed var(--ember);text-underline-offset:4px}
+.tell{flex:none;width:40px;height:40px;margin:-4px 0;display:grid;place-items:center;cursor:pointer;opacity:.75;transition:opacity .15s}.tell:hover{opacity:1;background:radial-gradient(50% 50%,#ffa36b59,transparent)}.fx:has(small:not(.unseen,.dim)) .tell{opacity:1}@media(pointer:coarse){.tell{width:44px;height:44px}}
 .divide{display:flex;gap:8px;align-items:center;color:var(--ember);padding:14px 8px 6px}
 
 #air{position:fixed;inset:0;pointer-events:none;z-index:50}
