@@ -125,9 +125,28 @@ function judge(c, read, emptyPictures) {
 }
 
 const real = process.env.SHOTS ? JSON.parse(readFileSync(join(process.env.SHOTS, 'answers.json'), 'utf8')) : []
+// REPLAY=<cases.json of an earlier run> only sorts its lines into relics again. That takes seconds, not minutes.
+if (process.env.REPLAY) {
+  const { relicsIn, combine } = await vite.ssrLoadModule('/src/shot/parse.ts')
+  let silent = 0
+  let whole = 0
+  const old = JSON.parse(readFileSync(process.env.REPLAY, 'utf8'))
+  for (const c of old) {
+    const pages = c.lines.map(relicsIn)
+    const o = judge(c, combine(pages), pages.filter((p) => !p.length).length)
+    silent += o.silent.length
+    whole += +(o.whole === o.relics)
+    if (o.whole < o.relics && !/480p/.test(c.group)) console.log(`${c.name}: ${o.whole} of ${o.relics} relics, ${o.marked} marked\n${o.silent.map((x) => `  ${x}`).join('\n')}`)
+  }
+  console.log(`${whole} of ${old.length} builds right, ${silent} mistakes not marked`)
+  await browser.close()
+  await vite.close()
+  process.exit()
+}
 const jobs = [...real.map((r) => async () => ({ ...r, group: `real: ${r.name}`, pictures: r.files.map((f) => readFileSync(join(process.env.SHOTS, f)).toString('base64')) })), ...plans.map((p) => (page) => draw(page, p))]
 const only = process.env.ONLY && new RegExp(process.env.ONLY)
 const results = []
+const cases = []
 await Promise.all(Array.from({ length: WORKERS }, async () => {
   const page = await browser.newPage({ viewport: { width: 2000, height: 1125 }, deviceScaleFactor: 1.92 })
   page.on('pageerror', (e) => console.error(e))
@@ -151,10 +170,16 @@ await Promise.all(Array.from({ length: WORKERS }, async () => {
     const read = await page.evaluate(async (pictures) => {
       const [{ readPicture }, { combine }] = await Promise.all([import('/src/shot/read.ts'), import('/src/shot/parse.ts')])
       const all = []
-      for (const b of pictures) all.push((await readPicture(await (await fetch(`data:image/png;base64,${b}`)).blob())).relics)
-      return { read: combine(all), empty: all.filter((x) => !x.length).length }
+      const lines = []
+      for (const b of pictures) {
+        const got = await readPicture(await (await fetch(`data:image/png;base64,${b}`)).blob())
+        all.push(got.relics)
+        lines.push(got.lines)
+      }
+      return { read: combine(all), lines, empty: all.filter((x) => !x.length).length }
     }, c.pictures)
     if (process.env.DEBUG) console.error('read', c.name, Date.now() - t)
+    cases.push({ name: c.name, group: c.group, relics: c.relics, lines: read.lines })
     const o = judge(c, read.read, read.empty)
     results.push({ name: c.name, group: c.group, ...o })
     if (o.silent.length || process.env.KEEP) c.pictures.forEach((b, i) => writeFileSync(join(OUT, `${c.name.replace(/\W+/g, '-')}-${i + 1}.jpg`), Buffer.from(b, 'base64')))
@@ -174,4 +199,5 @@ const rows = groups.map((g) => {
 const table = [['pictures', 'builds', 'whole build right', 'relics right', 'lines right', 'wrong and marked', 'right but marked', 'WRONG, NOT MARKED', 'color right / wrong'], ...rows.sort((a, b) => a[0].localeCompare(b[0]))]
 console.log(table.map((r) => r.join(' | ')).join('\n'))
 for (const r of results) for (const s of r.silent) console.log(`${r.name}: ${s}`)
+writeFileSync(join(OUT, 'cases.json'), JSON.stringify(cases))
 writeFileSync(join(OUT, 'report.json'), JSON.stringify(results, null, 1))
