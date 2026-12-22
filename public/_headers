@@ -1,7 +1,8 @@
 # Read by Cloudflare Pages. The page may load its own files and nothing else, and may not
-# send anything anywhere: connect-src 'none' makes the browser block it.
+# send anything anywhere: connect-src 'none' makes the browser block it. 'wasm-unsafe-eval' lets
+# the text reader for screenshots run; it is a file of this site like the others.
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=()

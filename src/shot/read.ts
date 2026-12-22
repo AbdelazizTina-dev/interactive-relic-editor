@@ -1,0 +1,157 @@
+/** Reads a picture of the game in the browser. Nothing is sent anywhere: the text reader is part of the site. */
+import { createWorker, OEM, PSM } from 'tesseract.js'
+import type { Worker } from 'tesseract.js'
+import type { Color } from '../core'
+import { relicsIn } from './parse'
+import type { Line, ShotRelic } from './parse'
+
+let reader: Promise<Worker> | null = null
+/** The reader is large, so it is loaded the first time it is needed. The page may not fetch, hence scripts for all of it. */
+function start(): Promise<Worker> {
+  reader ??= (async () => {
+    const [worker, core, english] = await Promise.all([
+      import('tesseract.js/dist/worker.min.js?url'),
+      import('tesseract.js-core/tesseract-core-simd-lstm.wasm.js?url'),
+      import('@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz?inline'),
+    ])
+    const whole = (url: string) => new URL(url, document.baseURI).href
+    const packed = atob(english.default.slice(english.default.indexOf(',') + 1))
+    const data = Uint8Array.from(packed, (c) => c.charCodeAt(0))
+    const w = await createWorker([{ code: 'eng', data }] as never, OEM.LSTM_ONLY, {
+      workerPath: whole(worker.default),
+      corePath: whole(core.default),
+      workerBlobURL: false,
+      cacheMethod: 'none',
+    })
+    await w.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT })
+    return w
+  })()
+  reader.catch(() => (reader = null))
+  return reader
+}
+
+const canvas = (w: number, h: number) => {
+  const c = document.createElement('canvas')
+  c.width = Math.max(1, Math.round(w))
+  c.height = Math.max(1, Math.round(h))
+  return c
+}
+const pen = (c: HTMLCanvasElement) => c.getContext('2d', { willReadFrequently: true })!
+
+/** Dark text on white: what is brighter than its surroundings, so that the scene behind the menu drops out. */
+function clean(img: ImageBitmap, k: number): HTMLCanvasElement {
+  const c = canvas(img.width * k, img.height * k)
+  const g = pen(c)
+  g.imageSmoothingQuality = 'high'
+  g.drawImage(img, 0, 0, c.width, c.height)
+  const px = g.getImageData(0, 0, c.width, c.height)
+  const d = px.data
+  const cell = 8
+  const w = Math.ceil(c.width / cell)
+  const h = Math.ceil(c.height / cell)
+  const sum = new Float32Array(w * h)
+  const n = new Float32Array(w * h)
+  for (let y = 0, i = 0; y < c.height; y++)
+    for (let x = 0; x < c.width; x++, i += 4) {
+      const at = ((y / cell) | 0) * w + ((x / cell) | 0)
+      sum[at]! += Math.max(d[i]!, d[i + 1]!, d[i + 2]!)
+      n[at]!++
+    }
+  const mean = sum.map((v, i) => v / n[i]!)
+  const back = new Float32Array(w * h)
+  const near: number[] = []
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      near.length = 0
+      for (let v = Math.max(0, y - 4); v <= Math.min(h - 1, y + 4); v++) for (let u = Math.max(0, x - 4); u <= Math.min(w - 1, x + 4); u++) near.push(mean[v * w + u]!)
+      near.sort((a, b) => a - b)
+      back[y * w + x] = near[near.length >> 1]!
+    }
+  for (let y = 0, i = 0; y < c.height; y++)
+    for (let x = 0; x < c.width; x++, i += 4) {
+      const fx = Math.max(0, Math.min(w - 1.001, x / cell - 0.5))
+      const fy = Math.max(0, Math.min(h - 1.001, y / cell - 0.5))
+      const u = fx | 0
+      const v = fy | 0
+      const at = v * w + u
+      const right = Math.min(u + 1, w - 1) - u
+      const down = (Math.min(v + 1, h - 1) - v) * w
+      const top = back[at]! + (back[at + right]! - back[at]!) * (fx - u)
+      const low = back[at + down]! + (back[at + down + right]! - back[at + down]!) * (fx - u)
+      const lit = Math.max(d[i]!, d[i + 1]!, d[i + 2]!) - (top + (low - top) * (fy - v))
+      d[i] = d[i + 1] = d[i + 2] = 255 - Math.max(0, Math.min(255, lit * 2.2))
+    }
+  g.putImageData(px, 0, 0)
+  return c
+}
+
+/** The color of the light in the middle of a relic's picture, left of its effects. */
+function colorAt(img: ImageBitmap, r: ShotRelic): Color | null {
+  if (!r.at) return null
+  const { x, y, step } = r.at
+  const size = step * 0.8
+  const left = x - step * 1.95 - size / 2
+  const top = y + step * 0.85 - size / 2
+  if (left < 0 || top < 0) return null
+  const c = canvas(24, 24)
+  const g = pen(c)
+  g.drawImage(img, left, top, size, size, 0, 0, 24, 24)
+  const d = g.getImageData(0, 0, 24, 24).data
+  const votes = [0, 0, 0, 0]
+  for (let i = 0; i < d.length; i += 4) {
+    const [R, G, B] = [d[i]!, d[i + 1]!, d[i + 2]!]
+    const hi = Math.max(R, G, B)
+    const span = hi - Math.min(R, G, B)
+    if (hi < 90 || span < 45) continue
+    const hue = (((hi === R ? (G - B) / span : hi === G ? 2 + (B - R) / span : 4 + (R - G) / span) * 60) + 360) % 360
+    const k = hue < 20 || hue > 330 ? 0 : hue < 70 ? 2 : hue < 175 ? 3 : hue < 260 ? 1 : -1
+    // The wire around deep relics is blue whatever their color, so blue counts for less.
+    if (k >= 0) votes[k]! += span * hi * (k === 1 ? 0.45 : 1)
+  }
+  const best = votes.indexOf(Math.max(...votes))
+  return votes[best]! > 0 ? (best as Color) : null
+}
+
+export interface Picture {
+  relics: ShotRelic[]
+  /** Cut from the picture, to compare with what was read. By line. */
+  cut: Map<Line, string>
+}
+
+export async function readPicture(file: Blob): Promise<Picture> {
+  const img = await createImageBitmap(file)
+  const worker = await start()
+  const first = Math.max(0.6, Math.min(2.2, img.width < 1000 ? 2 : 2800 / img.width))
+  let relics: ShotRelic[] = []
+  for (const k of [first, first * 1.5]) {
+    if (img.width * img.height * k * k > 24e6) break
+    const { data } = await worker.recognize(clean(img, k), {}, { blocks: true, text: false })
+    const lines: Line[] = (data.blocks ?? []).flatMap((b) =>
+      b.paragraphs.flatMap((p) =>
+        p.lines.map((l) => {
+          const words = l.words.filter((w) => /[a-z]{2}/i.test(w.text))
+          const box = words[0]?.bbox ?? l.bbox
+          // Stray marks make a line look taller than its text.
+          const tall = words.map((w) => w.bbox.y1 - w.bbox.y0).sort((a, b) => a - b)
+          return { text: l.text.trim(), x: box.x0 / k, y: box.y0 / k, h: (tall[tall.length >> 1] ?? l.bbox.y1 - l.bbox.y0) / k }
+        }),
+      ),
+    )
+    relics = relicsIn(lines)
+    if (relics.length) break
+  }
+  const cut = new Map<Line, string>()
+  for (const r of relics) {
+    r.color ??= colorAt(img, r)
+    for (const { line } of [...r.effects, ...r.curses]) {
+      if (!line) continue
+      const w = Math.min(img.width - line.x, line.h * 34)
+      const h = line.h * 1.7
+      const c = canvas(w, h)
+      pen(c).drawImage(img, line.x - line.h * 0.3, line.y - line.h * 0.35, w, h, 0, 0, c.width, c.height)
+      cut.set(line, c.toDataURL('image/webp', 0.8))
+    }
+  }
+  img.close()
+  return { relics, cut }
+}

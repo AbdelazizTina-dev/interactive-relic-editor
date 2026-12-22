@@ -5,6 +5,7 @@ import { preloadArt } from './art'
 import { isCurse, nameOf, nextGap, withEffect } from './effects'
 import { $, finePointer, flash, land, scrollTo, shake, startFrom, wide } from './flight'
 import { colorBlocks, colorWord, plural, refusal, relicOf, sameRelic, slotsOf, usesOf, withoutRelics } from './loadouts'
+import type { Plan } from '../shot/plan'
 import { charOf, docOf, get, move, reset, set } from './store'
 import type { Dialog, Doc, Mid, Screen, State } from './store'
 
@@ -390,6 +391,21 @@ export function importLoadouts(heroIndex: number, relics: Relic[], loadouts: [nu
   setHash()
   const skipped = presets.length - fresh.length
   say(`Imported ${[loadouts.length && plural(loadouts.length, 'vessel'), fresh.length && plural(fresh.length, 'preset'), made.length && plural(made.length, 'new relic')].filter(Boolean).join(', ') || 'nothing new'}.${skipped ? ` Skipped ${plural(skipped, 'preset')}: already there, or no room left.` : ''}`, true)
+}
+
+/** Puts a build read from a picture on a hero, in the vessel it was planned for. */
+export function wearPlan(heroIndex: number, plan: Plan): boolean {
+  const c = char()
+  if (noRoom(plan.made.length)) return false
+  const made = add(plan.made)
+  const handles = new Map(plan.made.map((r, i) => [r.handle, made[i]!.handle]))
+  const slots = plan.slots.map((x) => (plan.made.some((r) => r.handle === x) ? handles.get(x)! : x)) as Slots
+  const h = c.heroes[heroIndex]!
+  const now = heroWith(heroIndex, { vessel: plan.vessel, loadouts: { ...h.loadouts, [plan.vessel]: slots } }, { ...c, relics: [...made, ...c.relics] })
+  move({ ...edited(now), dialog: null, screen: 'loadout', hero: heroIndex, relic: 0, slot: null, want: null, mid: 'detail', look: 0 })
+  setHash()
+  say(made.length ? `Built with ${plural(made.length, 'new relic')}.` : 'Built from relics you own.', true)
+  return true
 }
 
 /* ---------- files ---------- */
