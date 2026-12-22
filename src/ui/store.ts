@@ -25,7 +25,7 @@ export interface OpenFile {
 export type Screen = 'gate' | 'characters' | 'loadout'
 export type Mid = '' | 'vessels' | 'detail' | 'presets'
 export type Sort = 'found' | 'effects' | 'color'
-export type Dialog = null | { kind: 'save' } | { kind: 'new'; slot: number | null } | { kind: 'delete'; handles: number[] } | { kind: 'loadouts'; text: string; name: string }
+export type Dialog = null | { kind: 'save' } | { kind: 'new'; slot: number | null } | { kind: 'delete'; handles: number[] } | { kind: 'loadouts'; text: string; name: string } | { kind: 'shot'; files: File[] }
 export type Filter = 'all' | '0' | '1' | '2' | '3' | 'deep' | 'illegal' | 'favorite'
 
 export interface State {

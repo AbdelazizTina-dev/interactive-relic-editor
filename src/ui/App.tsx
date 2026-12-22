@@ -23,12 +23,14 @@ export function App() {
     addEventListener('hashchange', fromHash)
     addEventListener('beforeunload', leave)
     document.addEventListener('keydown', onKey)
+    document.addEventListener('paste', onPaste)
     fromHash()
     return () => {
       stop()
       removeEventListener('hashchange', fromHash)
       removeEventListener('beforeunload', leave)
       document.removeEventListener('keydown', onKey)
+      document.removeEventListener('paste', onPaste)
     }
   }, [])
   return (
@@ -80,6 +82,7 @@ function Bar() {
   const doc = use(docOf)
   const docs = use((s) => s.docs)
   const screen = use((s) => s.screen)
+  const file = use((s) => s.file)
   const n = Object.values(docs).reduce((sum, d) => sum + (d.original === d.now ? 0 : compare(d.original, d.now).count), 0)
   return (
     <header id="bar">
@@ -89,6 +92,11 @@ function Bar() {
       <h1 tabIndex={-1}>{screen === 'loadout' ? 'Relic Rites' : 'Choose a Nightfarer'}</h1>
       <div className="tools">
         {screen === 'characters' && <button onClick={closeFile}>Close save</button>}
+        {file && (
+          <button data-do="shot" title="Or paste a picture with Ctrl+V" onClick={() => set({ dialog: { kind: 'shot', files: [] } })}>
+            From screenshot
+          </button>
+        )}
         <button data-do="undo" disabled={!doc.past.length} onClick={undo}>
           Undo
         </button>
@@ -161,6 +169,14 @@ function Toast() {
       )}
     </div>
   )
+}
+
+/** A picture pasted anywhere is taken as a build to copy. */
+function onPaste(e: ClipboardEvent) {
+  const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'))
+  if (!files.length || !get().file || get().dialog) return
+  e.preventDefault()
+  set({ dialog: { kind: 'shot', files } })
 }
 
 function onKey(e: KeyboardEvent) {

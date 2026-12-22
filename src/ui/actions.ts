@@ -392,6 +392,22 @@ export function importLoadouts(heroIndex: number, relics: Relic[], loadouts: [nu
   say(`Imported ${[loadouts.length && plural(loadouts.length, 'vessel'), fresh.length && plural(fresh.length, 'preset'), made.length && plural(made.length, 'new relic')].filter(Boolean).join(', ') || 'nothing new'}.${skipped ? ` Skipped ${plural(skipped, 'preset')}: already there, or no room left.` : ''}`, true)
 }
 
+/** Puts a build read from a picture on a hero, in the vessel it was planned for. */
+export function wearPlan(heroIndex: number, plan: { vessel: number; slots: Slots; made?: Relic[] }): boolean {
+  const c = char()
+  const fresh = plan.made ?? []
+  if (noRoom(fresh.length)) return false
+  const made = add(fresh)
+  const handles = new Map(fresh.map((r, i) => [r.handle, made[i]!.handle]))
+  const slots = plan.slots.map((x) => handles.get(x) ?? x) as Slots
+  const h = c.heroes[heroIndex]!
+  const now = heroWith(heroIndex, { vessel: plan.vessel, loadouts: { ...h.loadouts, [plan.vessel]: slots } }, { ...c, relics: [...made, ...c.relics] })
+  move({ ...edited(now), dialog: null, screen: 'loadout', hero: heroIndex, relic: 0, slot: null, want: null, mid: 'detail', look: 0 })
+  setHash()
+  say(made.length ? `Built with ${plural(made.length, 'new relic')}.` : 'Built from relics you own.', true)
+  return true
+}
+
 /* ---------- files ---------- */
 export function download(name: string, data: Uint8Array | string, type = 'application/octet-stream') {
   const a = document.createElement('a')

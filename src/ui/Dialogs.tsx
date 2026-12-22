@@ -6,6 +6,7 @@ import { Broken, Gem } from './art'
 import { EffectLines, Flag, Modal } from './bits'
 import { isBad, issuesOf, nameOf } from './effects'
 import { compare, plural, relicOf, usesOf } from './loadouts'
+import { ShotDialog } from './Shot'
 import { set, use, useChar } from './store'
 
 export function Dialogs() {
@@ -14,6 +15,7 @@ export function Dialogs() {
   if (d.kind === 'save') return <SaveDialog />
   if (d.kind === 'new') return <NewDialog />
   if (d.kind === 'delete') return <DeleteDialog handles={d.handles} />
+  if (d.kind === 'shot') return <ShotDialog files={d.files} />
   return <LoadoutsDialog text={d.text} />
 }
 

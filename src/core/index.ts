@@ -6,6 +6,8 @@ export { HEROES, EFFECTS, PICKABLE_EFFECTS, VESSELS, COLORS, UNIQUE_RELICS } fro
 export { canCarryCurse, duplicateUniques, iconOf, issues, isUniqueRelic, presetRefusal, relicName, settle, slotRefusal, sorted } from './rules'
 export { openSave } from './save'
 export { exportLoadouts, exportRelics, missingRelics, parseLoadouts, parseRelics } from './transfer'
+export { closestBuild, exactBuild, heroOf, resolveRelic } from './match'
+export type { ClosestBuild, ExactBuild, ExactSlot, Outcome, Reading, Target, WantedBuild, WantedLine, WantedPlace, WantedRelic } from './match'
 
 export { MAX_MURKS, MAX_RELICS, MAX_SIGS } from './character'
 /** The most presets one character can have, and the most letters in a preset's name. */

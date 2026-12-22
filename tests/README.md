@@ -24,3 +24,9 @@ Add `REAL_SAVE=/path/to/a/copy.sl2` to include a real save. It is only read, res
 - That edits are safe online. Nobody outside the game's makers knows what is checked.
 - Anything about game versions newer than the pinned original editor.
 - That real PS4 saves work: the PS4 save here is invented, following the original's code.
+
+## Pictures of builds
+
+`npm run measure:shots` draws made-up pictures of the game's Status, Relic Rites and All Presets screens (`tests/shots/draw.mjs`), reads them with the site's reader and compares with the right answer. It is a measurement, not a pass or fail test, and does not run in CI. The column to watch is **WRONG, NOT MARKED**: mistakes the player is not asked to look at.
+
+Never commit pictures from the game or from other people. Real ones can be measured from a folder outside the repository, see the top of `tests/shots/measure.mjs`.
