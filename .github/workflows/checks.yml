@@ -48,10 +48,21 @@ jobs:
   browser:
     name: Website in a browser
     runs-on: ubuntu-latest
+    env:
+      NIGHTREIGN_ORIGINAL: ${{ github.workspace }}/original
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: alfizari/Elden-Ring-Nightreign-Save-Editor
+          # The version our engine was ported from. Move it together with the game data.
+          ref: 0d2ad1494c372098e689c23159656df70ff2d76d
+          path: original
       - uses: actions/setup-node@v7
         with: { node-version-file: .nvmrc, cache: npm }
+      - uses: actions/setup-python@v7
+        with: { python-version: '3.13', cache: pip, cache-dependency-path: tests/reference/requirements.txt }
+      - run: pip install -r tests/reference/requirements.txt
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run build
