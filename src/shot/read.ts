@@ -184,8 +184,8 @@ export async function readPicture(file: Blob): Promise<Picture> {
     const { x, y, step, h, even } = r.at
     const show = (line: Line | null, at: number) => {
       if (!line) return
-      const c = canvas(h * 42, h * 2)
-      pen(c).drawImage(img, -(x - h * 0.4), -(even ? at : line.y) + h * 0.5)
+      const c = canvas(h * 37, h * 1.9)
+      pen(c).drawImage(img, -(x - h * 0.4), -(even ? at : line.y) + h * 0.45)
       cut.set(line, c.toDataURL('image/webp', 0.8))
     }
     r.effects.forEach((e, i) => show(e.line, y + i * step))

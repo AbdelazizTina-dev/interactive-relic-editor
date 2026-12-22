@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { canCarryCurse, closestBuild, COLORS, EFFECTS, exactBuild, HEROES, isUniqueRelic, PICKABLE_EFFECTS, relicName, VESSELS } from '../core'
-import type { HeroIndex, Outcome, WantedBuild } from '../core'
+import type { HeroIndex, Outcome, Slots, WantedBuild } from '../core'
 import { combine, nothing } from '../shot/parse'
 import type { Line, Read, ShotRelic } from '../shot/parse'
 import { messageOf, wearPlan } from './actions'
@@ -26,7 +26,7 @@ function Row({ read, cut, curse, label, onPick }: { read: Read; cut: string | un
         list={curse ? 'all-curses' : 'all-effects'}
         value={text}
         aria-label={label}
-        placeholder={curse ? 'No curse' : 'Empty'}
+        placeholder={read.sure ? (curse ? 'No curse' : 'Empty') : curse ? 'Which curse?' : 'Could not be read'}
         spellCheck={false}
         onChange={(e) => {
           setText(e.target.value)
@@ -55,8 +55,10 @@ const asWanted = (relics: ShotRelic[]): WantedBuild => ({
   }),
 })
 
-function Offer({ plan, title, children, go, onGo }: { plan: { vessel: number; outcomes: Outcome[] } | null; title: string; children: React.ReactNode; go: string; onGo: () => void }) {
+function Offer({ plan, hero, title, children, go, onGo }: { plan: { vessel: number; slots: Slots; outcomes: Outcome[] } | null; hero: HeroIndex; title: string; children: React.ReactNode; go: string; onGo: () => void }) {
+  const now = useChar().heroes[hero]!
   const full = plan?.outcomes.filter((x) => x.result === 'full').length ?? 0
+  const lost = plan ? (now.loadouts[plan.vessel] ?? []).filter((h) => h && !plan.slots.includes(h)).length : 0
   return (
     <section>
       <h3>{title}</h3>
@@ -73,6 +75,11 @@ function Offer({ plan, title, children, go, onGo }: { plan: { vessel: number; ou
         )}
       </p>
       {children}
+      {lost > 0 && (
+        <p className="fine">
+          Replaces the {plural(lost, 'relic')} now in {VESSELS.get(plan!.vessel)?.name}. They stay in your collection.
+        </p>
+      )}
       <button className="go" disabled={!plan?.outcomes.some((x) => x.result !== 'missing')} onClick={onGo}>
         {go}
       </button>
@@ -188,7 +195,7 @@ export function ShotDialog({ files }: { files: File[] }) {
           }}
         />
         <b>{busy ? `Reading ${plural(busy, 'picture')}…` : relics.length ? 'Add another picture' : 'Drop, paste or choose screenshots'}</b>
-        {!relics.length && <span>{busy ? 'The first one takes a few seconds longer.' : 'One of slots 1 to 3 and one of slots 4 to 6 make a whole build.'}</span>}
+        {!relics.length && <span>{busy ? 'The first one takes a few seconds longer.' : 'Two pages, one picture of both, any order: it sorts them out.'}</span>}
       </div>
       {!relics.length && !busy && (
         <p className="fine">
@@ -242,7 +249,7 @@ export function ShotDialog({ files }: { files: File[] }) {
           {tagged.length > 0 && <p className="fine">It has effects that only work for {tagged.join(' and ')}.</p>}
           {ready && (
             <div className="offers">
-              <Offer plan={mine} title="From what you have" go="Use my relics" onGo={() => mine && wearPlan(hero, mine)}>
+              <Offer hero={hero} plan={mine} title="From what you have" go="Use my relics" onGo={() => mine && wearPlan(hero, mine)}>
                 <p className="fine">Changes no relic and adds none. You can equip the same ones in the game without this editor.</p>
                 {missing.length > 0 && (
                   <details>
@@ -270,7 +277,7 @@ export function ShotDialog({ files }: { files: File[] }) {
                   </details>
                 )}
               </Offer>
-              <Offer plan={full} title="In full, with the editor" go={full?.made.length ? `Add ${plural(full.made.length, 'relic')} and build` : 'Build it'} onGo={() => full && wearPlan(hero, full)}>
+              <Offer hero={hero} plan={full} title="In full, with the editor" go={full?.made.length ? `Add ${plural(full.made.length, 'relic')} and build` : 'Build it'} onGo={() => full && wearPlan(hero, full)}>
                 <p className="fine">{full?.made.length ? 'Uses your own relics where they are the same and adds the others. Added relics carry a ban risk online.' : full ? 'You own every one of these relics.' : ''}</p>
                 {unread > 0 && <p className="problem">{plural(unread, 'line')} could not be read and will be left out.</p>}
                 {bare.length > 0 && <p className="problem">{bare.map(nameOf).join(', ')} always comes with a curse. Choose the curse above, or the relic will not be legal.</p>}
