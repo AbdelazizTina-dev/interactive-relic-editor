@@ -53,17 +53,18 @@ export function Focus({ r, at }: { r: Relic; at: number }) {
   const fixed = bad.some((b) => b.kind === 'id') ? settle(r) : r
   const fixable = fixed.itemId !== r.itemId && !issuesOf(fixed).length
 
+  /** Only deep relics take curses, so other relics show no place for them. */
+  const alone = !r.deep && !r.curses.some(Boolean)
+
   const pair = (i: number) => {
     const id = r.effects[i]!
     const cu = r.curses[i]!
     return (
-      <li key={i}>
+      <li key={i} className={alone ? 'alone' : undefined}>
         <Socket i={i} id={id} text={id ? nameOf(id) : 'Choose an effect'} note={id && !worksFor(id, hero) ? `Does nothing for ${HEROES[hero]}` : undefined} bad={hot.has(i)} />
         {cu ? (
           <Socket i={i + 3} id={cu} text={nameOf(cu)} bad={hot.has(i + 3)} />
-        ) : !r.deep ? (
-          <Locked why="Deep relics only" />
-        ) : !id ? (
+        ) : alone ? null : !id ? (
           <Locked why="Waits for its effect" />
         ) : EFFECTS.get(id)?.needsCurse ? (
           <Socket i={i + 3} id={0} text="Needs a curse" bad={hot.has(i + 3)} />
