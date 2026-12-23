@@ -103,6 +103,21 @@ test.describe('with a save', () => {
     await expect(page.getByTestId('relic-cell').first()).toBeVisible()
   })
 
+  test('a save window that never answers leaves another way to the file', async ({ page }) => {
+    const { bytes } = makeSave('made-up PC save', '--platform', 'pc')
+    await page.addInitScript(() => Object.assign(window, { showSaveFilePicker: () => new Promise(() => {}) }))
+    await page.goto('/')
+    await open(page, 'NR0000.sl2', Buffer.from(bytes))
+    await page.locator('.money input').first().fill('777777')
+    await page.keyboard.press('Enter')
+    await page.locator('#bar').getByRole('button', { name: /^Save/ }).click()
+    await page.getByTestId('download-save').click()
+    const file = page.waitForEvent('download')
+    await page.getByTestId('save-plain').click({ timeout: 30_000 })
+    expect((await file).suggestedFilename()).toBe('NR0000.sl2')
+    await expect(page.getByRole('heading', { name: 'Did the file arrive?' })).toBeVisible()
+  })
+
   test('imports a loadout with two equal relics in one vessel, and saves it', async ({ page }) => {
     const { openSave, slotRefusal, VESSELS } = await engine()
     const { bytes } = makeSave('made-up PC save', '--platform', 'pc')

@@ -433,10 +433,11 @@ type Picker = (o: { suggestedName: string }) => Promise<Picked>
 /**
  * Hands over one file. Where the browser has its own save window, the answer is certain. Elsewhere a download can only be
  * started: nobody tells the page whether it was blocked or dismissed.
+ * The save window can hang behind the browser and never answer, so nothing may depend on an answer coming.
  * Call it once per click, because browsers block a page that starts several downloads by itself.
  */
-export async function saveFile(name: string, data: Uint8Array): Promise<'saved' | 'cancelled' | 'started'> {
-  const pick = (window as { showSaveFilePicker?: Picker }).showSaveFilePicker
+export async function saveFile(name: string, data: Uint8Array, plain = false): Promise<'saved' | 'cancelled' | 'started'> {
+  const pick = !plain && (window as { showSaveFilePicker?: Picker }).showSaveFilePicker
   let to: Picked | null = null
   try {
     to = pick ? await pick.call(window, { suggestedName: name }) : null

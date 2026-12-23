@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { COLORS, HEROES, parseLoadouts, relicName, SaveError, UNIQUE_RELICS, VESSELS } from '../core'
 import type { Color, Relic, Slots, UniqueRelic } from '../core'
 import { addUnique, deleteRelics, importLoadouts, markWritten, newRelic, putBack, saveFile } from './actions'
@@ -25,7 +25,7 @@ function SaveDialog() {
   const file = use((s) => s.file)!
   const docs = use((s) => s.docs)
   const char = use((s) => s.char)
-  const [state, setState] = useState<'' | 'busy' | 'saved' | 'cancelled' | 'started'>('')
+  const [state, setState] = useState<'' | 'busy' | 'asking' | 'saved' | 'cancelled' | 'started'>('')
   const [made, setMade] = useState<Uint8Array | null>(null)
   const [problem, setProblem] = useState('')
   const [steam, setSteam] = useState(file.save?.steamId ?? '')
@@ -44,8 +44,13 @@ function SaveDialog() {
     setState('')
   }
   const backup = () => void (file.bytes && saveFile(backupName, file.bytes).catch(failed))
-  const handOver = async (out: Uint8Array) => {
-    const how = await saveFile(file.name, out)
+  const turn = useRef(0)
+  const handOver = async (out: Uint8Array, plain = false) => {
+    const mine = ++turn.current
+    setState('asking')
+    const how = await saveFile(file.name, out, plain)
+    // An earlier window that is dismissed late must not hide what a later one did.
+    if (how !== 'saved' && mine !== turn.current) return
     if (how === 'saved') markWritten(docs)
     setState(how)
   }
@@ -67,8 +72,20 @@ function SaveDialog() {
     }
   }
   return (
-    <Modal title={state === 'saved' ? 'Saved' : state === 'started' ? 'Did the file arrive?' : state === 'cancelled' ? 'Not saved yet' : total ? `Save ${plural(total, 'change')}` : 'Nothing changed yet'} className="saving">
-      {state === 'saved' || state === 'started' || state === 'cancelled' ? (
+    <Modal title={state === 'asking' ? 'Choose where to save it' : state === 'saved' ? 'Saved' : state === 'started' ? 'Did the file arrive?' : state === 'cancelled' ? 'Not saved yet' : total ? `Save ${plural(total, 'change')}` : 'Nothing changed yet'} className="saving">
+      {state === 'asking' ? (
+        <div className="steps" role="status">
+          <p>
+            Pick a folder for <code>{file.name}</code> in the window your browser opened.
+          </p>
+          <p className="fine">No window? It can hide behind the browser: look with Alt+Tab. If it is gone, download the file instead. Do not reload: your changes are only on this page.</p>
+          <div className="acts">
+            <button data-testid="save-plain" onClick={() => void handOver(made!, true).catch(failed)}>
+              Download instead
+            </button>
+          </div>
+        </div>
+      ) : state === 'saved' || state === 'started' || state === 'cancelled' ? (
         <div className="steps" role="status">
           {state === 'saved' && (
             <p>
