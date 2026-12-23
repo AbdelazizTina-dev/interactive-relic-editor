@@ -4,8 +4,10 @@ import type { Character, Color, Hero, Preset, Relic, Slots, UniqueRelic } from '
 import { preloadArt } from './art'
 import { isCurse, nameOf, nextGap, withEffect } from './effects'
 import { $, finePointer, flash, land, scrollTo, shake, startFrom, wide } from './flight'
-import { colorBlocks, colorWord, plural, refusal, relicOf, sameRelic, slotsOf, usesOf, withoutRelics } from './loadouts'
-import { charOf, docOf, get, move, reset, set } from './store'
+import { fileOf, forget, keep } from './keep'
+import type { Kept } from './keep'
+import { colorBlocks, colorWord, compare, plural, refusal, relicOf, sameRelic, slotsOf, usesOf, withoutRelics } from './loadouts'
+import { charOf, docOf, get, move, reset, set, watch } from './store'
 import type { Dialog, Doc, Mid, Screen, State } from './store'
 
 const char = () => charOf(get())
@@ -52,15 +54,33 @@ export function say(text: string, canUndo = false) {
 }
 
 /* ---------- opening and closing saves ---------- */
-const docsOf = (list: Character[]) => {
+const docsOf = (list: Character[]): State['docs'] => {
   preloadArt(list.flatMap((c) => c.relics))
-  return Object.fromEntries(list.map((c) => [c.slot, { original: c, now: c, past: [], future: [], written: c } satisfies Doc]))
+  return Object.fromEntries(list.map((c) => [c.slot, { original: c, now: c, past: [], future: [], written: c }]))
 }
 
 export async function openFile(file: File): Promise<string> {
   if (file.size > 64 * 1024 * 1024) return 'That file is far too large to be a Nightreign save.'
   try {
-    const bytes = new Uint8Array(await file.arrayBuffer())
+    return await openBytes(file.name, new Uint8Array(await file.arrayBuffer()))
+  } catch (e) {
+    return messageOf(e)
+  }
+}
+/** Goes on with work that was left unsaved. */
+export async function openKept(k: Kept): Promise<string> {
+  const bytes = await fileOf(k).catch(() => undefined)
+  if (!bytes) return 'Your browser no longer has the save this work belongs to.'
+  const problem = await openBytes(k.name, bytes, k)
+  // Under a name of its own: the page it was kept by may still be open and go on writing.
+  const file = get().file
+  if (!problem && file && (await keep({ ...k, id: file.id }, bytes, k.id)) && get().file === file) set({ safe: true })
+  return problem
+}
+
+async function openBytes(name: string, bytes: Uint8Array, kept?: Kept): Promise<string> {
+  if (keeping) void keepNow()
+  try {
     const save = await openSave(bytes.slice())
     const read: Character[] = []
     const problems: string[] = []
@@ -71,7 +91,13 @@ export async function openFile(file: File): Promise<string> {
         problems.push(`Character ${c.slot + 1}: ${messageOf(e)}`)
       }
     if (!read.length) return problems[0] ?? 'There are no characters in this save.'
-    set({ file: { name: file.name, bytes, save, characters: read.map((c) => ({ slot: c.slot, name: c.name })) }, docs: docsOf(read), char: read[0]!.slot })
+    const docs = docsOf(read)
+    // The kept state is one step after the file, so Undo leads back to what was opened.
+    for (const now of kept?.now ?? []) {
+      const d = docs[now.slot]
+      if (d) docs[now.slot] = { ...d, now, past: [d.original], ...(kept!.written ? { written: now } : null) }
+    }
+    set({ file: { id: `${Date.now()}-${Math.random()}`, name, bytes, save, characters: read.map((c) => ({ slot: c.slot, name: c.name })) }, docs, char: kept?.now[0]?.slot ?? read[0]!.slot, safe: false })
     go('characters')
     if (problems.length) say(`One character could not be read and stays as it is. ${problems[0]}`)
     return ''
@@ -87,14 +113,51 @@ export function messageOf(e: unknown): string {
 export async function openSample() {
   const { sampleCharacter } = await import('../sample/sample')
   const c = sampleCharacter()
-  set({ file: { name: 'NR0000.sl2', bytes: null, save: null, characters: [{ slot: c.slot, name: c.name }] }, docs: docsOf([c]), char: c.slot })
+  set({ file: { id: '', name: 'NR0000.sl2', bytes: null, save: null, characters: [{ slot: c.slot, name: c.name }] }, docs: docsOf([c]), char: c.slot })
   go('characters')
 }
 export const unsaved = (s = get()) => !!s.file?.save && Object.values(s.docs).some((d) => d.now !== d.written)
-export function closeFile() {
-  if (unsaved() && !confirm('Close this save? Your changes have not been downloaded.')) return
+export async function closeFile() {
+  const file = get().file
+  const safe = await Promise.race([keepNow(), new Promise<boolean>((r) => setTimeout(r, 3000, false))])
+  if (get().file !== file) return
+  if (unsaved() && !safe && !confirm('Close this save? This browser could not keep a copy, so your changes will be lost.')) return
+  const kept = unsaved() && safe
   reset()
   setHash()
+  if (kept) say('Your changes are kept. Continue them from here whenever you like.')
+}
+let keeping: ReturnType<typeof setTimeout> | undefined
+/** Whether the browser holds the changes as they are now. */
+async function keepNow(): Promise<boolean> {
+  clearTimeout(keeping)
+  keeping = undefined
+  const s = get()
+  const file = s.file
+  if (!file?.save || !file.bytes) return true
+  const changed = Object.values(s.docs).filter((d) => d.now !== d.original)
+  if (!changed.length) return forget(file.id).then(() => true)
+  const changes = changed.reduce((n, d) => n + compare(d.original, d.now).count, 0)
+  const safe = await keep({ id: file.id, name: file.name, at: Date.now(), changes, written: !unsaved(s), now: changed.map((d) => d.now) }, file.bytes)
+  if (get().file === file && get().safe !== safe) set({ safe })
+  return safe
+}
+/** Keeps unsaved work in the browser a moment after every change. */
+export function keepUnsaved() {
+  let docs = get().docs
+  const leaving = () => void (keeping && keepNow())
+  document.addEventListener('visibilitychange', leaving)
+  const stop = watch(() => {
+    if (get().docs === docs) return
+    docs = get().docs
+    clearTimeout(keeping)
+    keeping = setTimeout(() => void keepNow(), 300)
+  })
+  return () => {
+    clearTimeout(keeping)
+    document.removeEventListener('visibilitychange', leaving)
+    stop()
+  }
 }
 export const pickCharacter = (slot: number) => set({ char: slot })
 export const setMoney = (m: Partial<Pick<Character, 'murks' | 'sigs'>>) => {
@@ -104,8 +167,10 @@ export const setMoney = (m: Partial<Pick<Character, 'murks' | 'sigs'>>) => {
 
 /* ---------- moving between screens ---------- */
 const CLOSED = { relic: 0, slot: null, want: null, q: '', cat: 'All', cursor: -1, mid: '' as Mid, look: 0, picked: null, dialog: null as Dialog, toast: null }
+/** What fills the space under the crests when nothing else is asked for. */
+const home = (): Mid => (get().rows ? 'detail' : '')
 export function go(screen: Screen, more: Partial<State> = {}) {
-  move({ ...CLOSED, ...more, screen })
+  move({ ...CLOSED, ...(screen === 'loadout' && !more.relic ? { mid: home() } : null), ...more, screen })
   setHash()
   window.scrollTo(0, 0)
   if (finePointer()) $('h1')?.focus({ preventScroll: true })
@@ -137,16 +202,21 @@ export function back() {
   else if (s.want !== null) move({ want: null })
   else if (s.picked) set({ picked: null })
   else if (s.relic) focusRelic(0)
-  else if (s.mid) move({ mid: '' })
+  else if (s.mid && s.mid !== 'detail') move({ mid: home() })
   else if (s.screen === 'loadout') go('characters')
 }
 
 /** Brings a relic into the space under the loadout. It grows out of wherever it was picked. */
 export function focusRelic(handle: number, slot: number | null = null) {
   if (handle && get().relic !== handle) startFrom(`b${handle}`, $(`[data-f="r${handle}"]`)?.getBoundingClientRect())
-  move({ relic: handle, slot, want: null, q: '', cat: 'All', cursor: -1, mid: '', ...(handle ? { look: handle } : null) })
+  move({ relic: handle, slot, want: null, q: '', cat: 'All', cursor: -1, mid: handle ? '' : home(), ...(handle ? { look: handle } : null) })
   setHash()
   if (handle && !wide()) scrollTo('.focusbox')
+}
+/** From the detailed view straight to one effect or curse. */
+export function editLine(handle: number, slot: number) {
+  focusRelic(handle, slot)
+  if (finePointer()) $('#q')?.focus({ preventScroll: true })
 }
 export function openSlot(slot: number | null) {
   move({ slot, q: '', cat: 'All', cursor: -1 })
@@ -159,7 +229,8 @@ export function openSlot(slot: number | null) {
 export const toggleMid = (mid: Mid) => {
   const open = get().mid !== mid
   if (get().relic) focusRelic(0)
-  move({ mid: open ? mid : '' })
+  if (mid === 'detail') move({ mid: open ? mid : '', rows: open })
+  else move({ mid: open ? mid : home() })
 }
 
 /* ---------- changing a relic ---------- */
@@ -259,7 +330,7 @@ export function askDelete(handles: number[]) {
 export function deleteRelics(handles: number[]) {
   const gone = new Set(handles)
   const s = get()
-  move({ ...edited(withoutRelics(char(), gone)), dialog: null, picked: null, look: 0, ...(gone.has(s.relic) ? { relic: 0, slot: null } : null) })
+  move({ ...edited(withoutRelics(char(), gone)), dialog: null, picked: null, look: 0, ...(gone.has(s.relic) ? { relic: 0, slot: null, mid: home() } : null) })
   setHash()
   say(`Deleted ${plural(gone.size, 'relic')}.`, true)
 }
@@ -304,7 +375,7 @@ export function equipHeld() {
   const fits = equipped().some((_, i) => !refusal(v, i, r))
   say(fits ? 'Every slot it fits is full. Drag it onto the relic you want to replace.' : `No slot in this vessel takes ${r.deep ? 'deep ' : ''}${COLORS[r.color].toLowerCase()} relics.`)
 }
-export const switchVessel = (vessel: number) => move({ ...edited(heroWith(get().hero, { vessel })), want: null, mid: '', look: 0 })
+export const switchVessel = (vessel: number) => move({ ...edited(heroWith(get().hero, { vessel })), want: null, mid: home(), look: 0 })
 
 /* ---------- presets ---------- */
 export function savePreset(name: string): string {
@@ -418,9 +489,38 @@ export function download(name: string, data: Uint8Array | string, type = 'applic
   a.remove()
   setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
 }
+interface Picked {
+  createWritable(): Promise<{ write(data: BlobPart): Promise<void>; close(): Promise<void> }>
+}
+type Picker = (o: { suggestedName: string }) => Promise<Picked>
+/**
+ * Hands over one file. Where the browser has its own save window, the answer is certain. Elsewhere a download can only be
+ * started: nobody tells the page whether it was blocked or dismissed.
+ * The save window can hang behind the browser and never answer, so nothing may depend on an answer coming.
+ * Call it once per click, because browsers block a page that starts several downloads by itself.
+ */
+export async function saveFile(name: string, data: Uint8Array, plain = false): Promise<'saved' | 'cancelled' | 'started'> {
+  const pick = !plain && (window as { showSaveFilePicker?: Picker }).showSaveFilePicker
+  let to: Picked | null = null
+  try {
+    to = pick ? await pick.call(window, { suggestedName: name }) : null
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') return 'cancelled'
+    // Not allowed inside another page's frame, or too long after the click.
+  }
+  if (!to) {
+    download(name, data)
+    return 'started'
+  }
+  const out = await to.createWritable()
+  await out.write(data as BlobPart)
+  await out.close()
+  return 'saved'
+}
 /** Records what a file was made from, so that the page knows nothing is left to lose. */
-export const markWritten = (from: State['docs']) => {
-  const { docs } = get()
+export const markWritten = (of: State['file'], from: State['docs']) => {
+  const { docs, file } = get()
+  if (file !== of) return
   set({ docs: Object.fromEntries(Object.entries(docs).map(([k, d]) => [k, { ...d, written: from[+k]!.now }])) })
 }
 

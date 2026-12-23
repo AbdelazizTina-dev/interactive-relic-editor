@@ -14,6 +14,8 @@ export interface Doc {
 }
 
 export interface OpenFile {
+  /** Under which unsaved work on it is kept. */
+  id: string
   name: string
   /** The bytes exactly as they were opened. Never changed. */
   bytes: Uint8Array | null
@@ -41,6 +43,8 @@ export interface State {
   /** The loadout slot waiting for a relic to be chosen. */
   want: number | null
   mid: Mid
+  /** Whether the loadout shows what every relic does. Kept until the player switches it. */
+  rows: boolean
   /** The relic described at the bottom left. */
   look: number
   /** Effect search. */
@@ -54,17 +58,19 @@ export interface State {
   /** Relics ticked in selection mode, or null outside it. */
   picked: ReadonlySet<number> | null
   dialog: Dialog
+  /** Whether this browser holds a copy of the changes. */
+  safe: boolean
   toast: { text: string; undo: boolean; n: number } | null
 }
 
 const START: State = {
-  file: null, docs: {}, char: 0, screen: 'gate', hero: 0, relic: 0, slot: null, want: null, mid: '', look: 0,
-  q: '', cat: 'All', cursor: -1, tq: '', filter: 'all', sort: 'found', picked: null, dialog: null, toast: null,
+  file: null, docs: {}, char: 0, screen: 'gate', hero: 0, relic: 0, slot: null, want: null, mid: '', rows: true, look: 0,
+  q: '', cat: 'All', cursor: -1, tq: '', filter: 'all', sort: 'found', picked: null, dialog: null, safe: false, toast: null,
 } // prettier-ignore
 
 let state = START
 const subscribers = new Set<() => void>()
-const subscribe = (f: () => void) => {
+export const watch = (f: () => void) => {
   subscribers.add(f)
   return () => void subscribers.delete(f)
 }
@@ -86,7 +92,7 @@ export function reset() {
 
 /** Reads part of the state. The selector must return the same value for the same state. */
 export function use<T>(select: (s: State) => T): T {
-  return useSyncExternalStore(subscribe, () => select(state))
+  return useSyncExternalStore(watch, () => select(state))
 }
 
 export const docOf = (s: State): Doc => s.docs[s.char]!
