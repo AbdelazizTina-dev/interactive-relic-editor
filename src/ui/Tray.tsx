@@ -143,7 +143,7 @@ export function Tray() {
     <div id="tray">
       <div className="top">
         <h2>{wanted === null ? 'All Relics' : `Relic for slot ${wanted + 1}`}</h2>
-        <input id="tq" type="search" autoComplete="off" placeholder="Find by effect" value={tq} onChange={(e) => set({ tq: e.target.value })} aria-label="Find a relic by effect" />
+        <input id="tq" type="search" autoComplete="off" placeholder="Search" value={tq} onChange={(e) => set({ tq: e.target.value })} aria-label="Find a relic by effect" />
         {wanted === null ? (
           <>
             <div className="hues" role="group" aria-label="Filter">

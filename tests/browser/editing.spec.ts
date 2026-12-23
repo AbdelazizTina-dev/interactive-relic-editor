@@ -206,7 +206,7 @@ test('no serious accessibility problems on any screen', async ({ page }) => {
   await page.locator('main').getByRole('button', { name: /Wylder/ }).click()
   await check('loadout')
   await page.keyboard.press('v')
-  await check('detailed view')
+  await check('without details')
   await page.keyboard.press('v')
   await page.getByTestId('loadout-slot').first().click()
   await check('relic')
@@ -252,7 +252,6 @@ test('the detailed view reads top to bottom and opens each line at its place', a
   await page.goto('/')
   await page.getByRole('button', { name: /sample/i }).click()
   await page.locator('main').getByRole('button', { name: /Wylder/ }).click()
-  await page.keyboard.press('v')
   const rows = page.locator('.rows .row')
   await expect(rows).toHaveCount(6)
   await expect(page.getByTestId('loadout-slot')).toHaveCount(6)
@@ -267,4 +266,11 @@ test('the detailed view reads top to bottom and opens each line at its place', a
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   await expect(rows).toHaveCount(6)
+
+  // Hidden stays hidden, also for the next Nightfarer.
+  await page.keyboard.press('v')
+  await expect(rows).toHaveCount(0)
+  await page.keyboard.press('e')
+  await expect(page.getByTestId('loadout-slot')).toHaveCount(6)
+  await expect(rows).toHaveCount(0)
 })

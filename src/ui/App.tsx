@@ -146,7 +146,7 @@ function Foot() {
         </>
       ) : (
         <>
-          {wanted !== null ? hint('Esc', 'Cancel', back) : hint('Esc', mid ? 'Close' : 'Nightfarers', back)}
+          {wanted !== null ? hint('Esc', 'Cancel', back) : hint('Esc', mid && mid !== 'detail' ? 'Close' : 'Nightfarers', back)}
           {hint('/', 'Search', () => $('#tq')?.focus())}
           {hint('↓', 'Change vessel', () => toggleMid('vessels'))}
           {hint('P', 'Presets', () => toggleMid('presets'))}
