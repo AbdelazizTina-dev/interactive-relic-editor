@@ -63,12 +63,12 @@ export function Gate() {
                     Continue
                   </button>
                   <span>
-                    <code>{k.name}</code>, {plural(k.changes, 'change')}
+                    {k.now.map((c) => c.name).join(', ')}, {plural(k.changes, 'change')}
                     <small>
-                      {k.written ? 'Saved to a file' : 'Not saved to a file yet'}, {new Date(k.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}
+                      {k.written ? 'Saved to a file' : 'Not saved to a file yet'}, <code>{k.name}</code>, {new Date(k.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'medium' })}
                     </small>
                   </span>
-                  <button className="link" onClick={() => confirm(`Throw away ${plural(k.changes, 'change')} to ${k.name}?`) && (void forget(k.id), setKept(kept.filter((x) => x !== k)))}>
+                  <button className="link" onClick={() => confirm(`Throw away ${plural(k.changes, 'change')} to ${k.now.map((c) => c.name).join(', ')}?`) && void forget(k.id).then(() => allKept().then(setKept))}>
                     Throw away
                   </button>
                 </li>

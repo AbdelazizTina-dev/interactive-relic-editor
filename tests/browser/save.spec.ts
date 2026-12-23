@@ -199,7 +199,8 @@ test.describe('with a save', () => {
       expect((await import('../../src/ui/names')).gameName(opened)).toBe(handed)
     })
 
-  test('unsaved work survives a closed tab, and a lost file', async ({ page, context }) => {
+  test('unsaved work survives a closed tab, a closed save and a lost file', async ({ page, context }) => {
+    test.setTimeout(90_000)
     const { bytes } = makeSave('made-up PC save', '--platform', 'pc')
     await page.goto('/')
     await open(page, 'NR0000 (1).sl2', Buffer.from(bytes))
@@ -213,7 +214,7 @@ test.describe('with a save', () => {
     const next = await context.newPage()
     await next.addInitScript(() => delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker)
     await next.goto('/')
-    await expect(next.locator('.kept')).toContainText('NR0000 (1).sl2, 1 changeNot saved to a file yet')
+    await expect(next.locator('.kept')).toContainText(/1 changeNot saved to a file yet, NR0000 \(1\)\.sl2/)
     await next.getByTestId('continue').click()
     await expect(murk(next)).toHaveValue('777777', { timeout: 20_000 })
     await next.getByRole('button', { name: 'Undo', exact: true }).click()
@@ -231,13 +232,29 @@ test.describe('with a save', () => {
     await expect(next.locator('.kept')).toContainText('Saved to a file')
     await next.getByTestId('continue').click()
     await expect(murk(next)).toHaveValue('777777', { timeout: 20_000 })
-    // Closed on purpose with unsaved changes: nothing comes back.
+    // Closing the save at once after an edit keeps it as well. Only "Throw away" deletes.
     await murk(next).fill('5')
     await next.keyboard.press('Enter')
-    await next.waitForTimeout(1500)
-    next.on('dialog', (d) => void d.accept())
     await next.getByRole('button', { name: 'Close save' }).click()
-    await next.waitForTimeout(500)
+    await expect(next.locator('.kept')).toContainText('Not saved to a file yet')
+    await next.getByTestId('continue').click()
+    await expect(murk(next)).toHaveValue('5', { timeout: 20_000 })
+    await next.getByRole('button', { name: 'Close save' }).click()
+    // However many are unfinished, none is dropped.
+    for (const n of [11, 12, 13, 14, 15]) {
+      await open(next, 'NR0000.sl2', Buffer.from(bytes))
+      await murk(next).fill(String(n))
+      await next.keyboard.press('Enter')
+      await next.getByRole('button', { name: 'Close save' }).click()
+      await expect(next.locator('.kept')).toBeVisible()
+    }
+    await expect(next.getByTestId('continue')).toHaveCount(6)
+    next.on('dialog', (d) => void d.accept())
+    for (let n = 6; n; n--) {
+      await next.getByRole('button', { name: 'Throw away' }).first().click()
+      await expect(next.getByTestId('continue')).toHaveCount(n - 1)
+    }
+    await expect(next.locator('.kept')).toHaveCount(0)
     await next.reload()
     await expect(next.getByTestId('save-input')).toBeEnabled()
     await next.waitForTimeout(500)

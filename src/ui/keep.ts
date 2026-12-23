@@ -13,7 +13,8 @@ export interface Kept {
   now: Character[]
 }
 
-const MOST = 4
+/** How many that were saved to a file stay. */
+const MOST = 3
 
 /** The opened file lies apart from the edits, so that a change does not write all of it again. */
 function store<T>(mode: IDBTransactionMode, act: (work: IDBObjectStore, files: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
@@ -56,9 +57,9 @@ export async function keep(k: Kept, bytes: Uint8Array, instead?: string): Promis
         files.delete(instead)
       }
     })
-    // What was written to a file goes first, then the oldest.
-    const rest = (await allKept()).filter((x) => x.id !== k.id).sort((a, b) => +a.written - +b.written || b.at - a.at)
-    for (const old of rest.slice(MOST - 1)) await forget(old.id)
+    // Only work that made it to a file ever makes room. The rest goes when the player throws it away.
+    const done = (await allKept()).filter((x) => x.written && x.id !== k.id)
+    for (const old of done.slice(MOST)) await forget(old.id)
     return true
   } catch (e) {
     console.warn('Unsaved work is not kept:', e)
