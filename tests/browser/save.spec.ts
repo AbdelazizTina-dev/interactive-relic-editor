@@ -99,7 +99,7 @@ test.describe('with a save', () => {
 
     // Another Steam ID after a failure has to reach the file.
     await page.getByText('Move this save to another Steam account').click()
-    await page.getByLabel('Steam ID').fill('76561190000000001')
+    await page.getByLabel('Steam ID').fill('76561198000000001')
     await page.getByTestId('download-save').click()
     await answer(1, 'save')
     await expect(heading('Saved')).toBeVisible({ timeout: 30_000 })
@@ -109,7 +109,7 @@ test.describe('with a save', () => {
       await new Promise((done) => (read.onload = done))
       return (read.result as string).split(',')[1]!
     })
-    expect((await openSave(new Uint8Array(Buffer.from(written, 'base64')))).steamId).toBe('76561190000000001')
+    expect((await openSave(new Uint8Array(Buffer.from(written, 'base64')))).steamId).toBe('76561198000000001')
     await page.keyboard.press('Escape')
 
     // A window that fails after the plain download was chosen.
