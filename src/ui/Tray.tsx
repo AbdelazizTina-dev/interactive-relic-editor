@@ -121,7 +121,7 @@ export function Tray() {
 
   // The grid grows as it is scrolled, and starts again whenever the list behind it is another one.
   const about = `${wanted}|${filter}|${query}|${sort}`
-  const [grown, setGrown] = useState({ about, n: Math.max(PAGE, Math.ceil(trayTop / 40) * 8) })
+  const [grown, setGrown] = useState({ about, n: Math.max(PAGE, Math.ceil(trayTop / 40) * 6) })
   const shown = grown.about === about ? grown.n : PAGE
   const grid = useRef<HTMLUListElement>(null)
   const first = useRef(true)

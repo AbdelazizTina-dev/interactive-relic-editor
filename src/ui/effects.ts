@@ -1,4 +1,4 @@
-import { canCarryCurse, duplicateUniques, EFFECTS, issues, PICKABLE_EFFECTS } from '../core'
+import { canCarryCurse, duplicateUniques, EFFECTS, HEROES, issues, PICKABLE_EFFECTS } from '../core'
 import type { Character, Issue, Relic, Triple } from '../core'
 
 /* ---------- facts about a relic, remembered per relic object (relics are never changed in place) ---------- */
@@ -53,6 +53,14 @@ const split = (name: string) => {
 }
 const categoryOf = (base: string, curse: boolean) => (curse ? 'Curses' : CATEGORIES.find((c) => c[1](base))![0])
 export const kindOf = (id: number) => (EFFECTS.has(id) ? categoryOf(split(nameOf(id)).base, isCurse(id)) : '')
+
+/** A name in parts, without the Nightfarer's own name on their own screen. */
+export const wordsOf = (id: number, hero: number) => {
+  const own = `[${HEROES[hero]}] `
+  const name = nameOf(id)
+  const [, text, tier] = /^(.*?)(?: (\+\d))?$/.exec(name.startsWith(own) ? name.slice(own.length) : name)!
+  return { text: text!, tier }
+}
 
 const FAMILIES: Family[] = (() => {
   const seen = new Map<string, Family>()

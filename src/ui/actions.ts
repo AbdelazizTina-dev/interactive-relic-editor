@@ -103,7 +103,7 @@ export const setMoney = (m: Partial<Pick<Character, 'murks' | 'sigs'>>) => {
 }
 
 /* ---------- moving between screens ---------- */
-const CLOSED = { relic: 0, slot: null, want: null, q: '', cat: 'All', cursor: -1, mid: '' as Mid, look: 0, picked: null, dialog: null as Dialog, toast: null }
+const CLOSED = { relic: 0, slot: null, want: null, q: '', cat: 'All', cursor: -1, mid: '' as Mid, rows: false, look: 0, picked: null, dialog: null as Dialog, toast: null }
 export function go(screen: Screen, more: Partial<State> = {}) {
   move({ ...CLOSED, ...more, screen })
   setHash()
@@ -144,9 +144,17 @@ export function back() {
 /** Brings a relic into the space under the loadout. It grows out of wherever it was picked. */
 export function focusRelic(handle: number, slot: number | null = null) {
   if (handle && get().relic !== handle) startFrom(`b${handle}`, $(`[data-f="r${handle}"]`)?.getBoundingClientRect())
-  move({ relic: handle, slot, want: null, q: '', cat: 'All', cursor: -1, mid: '', ...(handle ? { look: handle } : null) })
+  const s = get()
+  // Closing a relic opened from the detailed view leads back there.
+  const rows = s.relic ? s.rows : s.mid === 'detail'
+  move({ relic: handle, slot, want: null, q: '', cat: 'All', cursor: -1, mid: !handle && rows ? 'detail' : '', rows, ...(handle ? { look: handle } : null) })
   setHash()
   if (handle && !wide()) scrollTo('.focusbox')
+}
+/** From the detailed view straight to one effect or curse. */
+export function editLine(handle: number, slot: number) {
+  focusRelic(handle, slot)
+  if (finePointer()) $('#q')?.focus({ preventScroll: true })
 }
 export function openSlot(slot: number | null) {
   move({ slot, q: '', cat: 'All', cursor: -1 })
@@ -417,6 +425,33 @@ export function download(name: string, data: Uint8Array | string, type = 'applic
   a.click()
   a.remove()
   setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
+}
+interface Picked {
+  createWritable(): Promise<{ write(data: BlobPart): Promise<void>; close(): Promise<void> }>
+}
+type Picker = (o: { suggestedName: string }) => Promise<Picked>
+/**
+ * Hands over one file. Where the browser has its own save window, the answer is certain. Elsewhere a download can only be
+ * started: nobody tells the page whether it was blocked or dismissed.
+ * Call it once per click, because browsers block a page that starts several downloads by itself.
+ */
+export async function saveFile(name: string, data: Uint8Array): Promise<'saved' | 'cancelled' | 'started'> {
+  const pick = (window as { showSaveFilePicker?: Picker }).showSaveFilePicker
+  let to: Picked | null = null
+  try {
+    to = pick ? await pick.call(window, { suggestedName: name }) : null
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') return 'cancelled'
+    // Not allowed inside another page's frame, or too long after the click.
+  }
+  if (!to) {
+    download(name, data)
+    return 'started'
+  }
+  const out = await to.createWritable()
+  await out.write(data as BlobPart)
+  await out.close()
+  return 'saved'
 }
 /** Records what a file was made from, so that the page knows nothing is left to lose. */
 export const markWritten = (from: State['docs']) => {

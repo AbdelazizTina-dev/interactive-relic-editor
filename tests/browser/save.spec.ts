@@ -26,8 +26,43 @@ test('files that are not saves get a plain message, and the page still works', a
   await expect(page.getByRole('button', { name: /sample/i })).toBeEnabled()
 })
 
+/** A test cannot press the buttons of the browser's own save window, so by default the page has none and downloads instead. */
+test.beforeEach(({ page }) => page.addInitScript(() => delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker))
+
 test.describe('with a save', () => {
   test.skip(!hasOriginal, 'needs NIGHTREIGN_ORIGINAL')
+
+  test('a dismissed save window is not a save, and it can be opened again', async ({ page }) => {
+    const { bytes } = makeSave('made-up PC save', '--platform', 'pc')
+    await page.addInitScript(() => {
+      const w = window as unknown as { answers: string[]; written: [string, number][]; showSaveFilePicker: unknown }
+      w.answers = ['dismiss', 'dismiss', 'save']
+      w.written = []
+      w.showSaveFilePicker = async ({ suggestedName }: { suggestedName: string }) => {
+        if (w.answers.shift() === 'dismiss') throw new DOMException('dismissed', 'AbortError')
+        return { createWritable: async () => ({ write: async (b: Uint8Array) => void w.written.push([suggestedName, b.length]), close: async () => {} }) }
+      }
+    })
+    let downloads = 0
+    page.on('download', () => downloads++)
+    await page.goto('/')
+    await open(page, 'NR0000.sl2', Buffer.from(bytes))
+    await page.locator('.money input').first().fill('777777')
+    await page.keyboard.press('Enter')
+    await page.locator('#bar').getByRole('button', { name: /^Save/ }).click()
+    await page.getByTestId('download-save').click()
+    const heading = (name: string) => page.getByRole('heading', { name, exact: true })
+    await expect(heading('Not saved yet')).toBeVisible({ timeout: 30_000 })
+    await page.getByTestId('save-again').click()
+    await expect(heading('Not saved yet')).toBeVisible()
+    const warns = () => page.evaluate(() => !dispatchEvent(new Event('beforeunload', { cancelable: true })))
+    expect(await warns(), 'leaving now would lose the changes').toBe(true)
+    await page.getByTestId('save-again').click()
+    await expect(heading('Saved')).toBeVisible()
+    expect(await warns()).toBe(false)
+    expect(await page.evaluate(() => (window as unknown as { written: unknown }).written)).toEqual([['NR0000.sl2', bytes.length]])
+    expect(downloads).toBe(0)
+  })
 
   test('edits one relic, and the backup is exactly the opened file', async ({ page }) => {
     const save = makeSave('made-up PC save', '--platform', 'pc')
@@ -49,6 +84,8 @@ test.describe('with a save', () => {
     const downloads: { name: string; data: Buffer }[] = []
     page.on('download', async (d) => downloads.push({ name: d.suggestedFilename(), data: readFileSync(await d.path()) }))
     await page.getByTestId('download-save').click()
+    await expect(page.getByRole('heading', { name: 'Did the file arrive?' })).toBeVisible({ timeout: 30_000 })
+    await page.getByTestId('download-backup').click()
     await expect.poll(() => downloads.length, { timeout: 30_000 }).toBe(2)
     const edited = downloads.find((d) => d.name === 'NR0000.sl2')!
     const backup = downloads.find((d) => d.name !== 'NR0000.sl2')!
@@ -95,7 +132,7 @@ test.describe('with a save', () => {
     const downloads: { name: string; path: string }[] = []
     page.on('download', async (d) => downloads.push({ name: d.suggestedFilename(), path: await d.path() }))
     await page.getByTestId('download-save').click()
-    await expect.poll(() => downloads.length, { timeout: 30_000 }).toBe(2)
+    await expect.poll(() => downloads.length, { timeout: 30_000 }).toBe(1)
 
     const after = (await openSave(new Uint8Array(readFileSync(downloads.find((d) => d.name === 'NR0000.sl2')!.path)))).read(0)
     const [a, b] = [from, to].map((i) => after.relics.find((r) => r.handle === after.heroes[0]!.loadouts[id]![i])!)
