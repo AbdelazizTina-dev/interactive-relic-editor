@@ -2,7 +2,7 @@
 
 A website for reworking relics and loadouts in an Elden Ring Nightreign save, laid out like the game's own Relic Rites screen. Open a save, pick a loadout, pick a relic, change its effects, and download the edited save.
 
-Everything runs in the browser. There is no server, and a save never leaves the player's computer. The published site even forbids the browser to send data anywhere (`connect-src 'none'` in [`public/_headers`](public/_headers)).
+Everything runs in the browser. There is no server, and a save never leaves the player's computer. The published site even forbids the browser to send data anywhere (`connect-src 'none'` in [`public/_headers`](public/_headers)). The four saves you edited last stay in the browser's own storage on your computer, so a closed tab or a crash does not cost your edits; "Throw away" on the first screen removes them.
 
 **Unofficial fan project.** Not affiliated with FromSoftware or Bandai Namco. No game artwork is included.
 
