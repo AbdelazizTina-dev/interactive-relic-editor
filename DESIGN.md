@@ -27,7 +27,7 @@ Unit --u: one pixel of the game at 1920 x 1080, scaled to the window. Header ico
 
 ## Layout
 Left: Nightfarer crests, slot number, six slots, vessel. Bottom left: the relic under the pointer, as in the game. Right: all relics. Foot: key hints, which are also buttons.
-Selecting a relic opens it in the empty space under the slots: three rows, each an effect beside its curse. Selecting a row swaps the relic list for the effect list. The vessel list uses the same empty space. In the detailed view the six slots themselves become rows, top to bottom: number, picture, one line per effect, its curse in a second column. Names and frames stay out of it, since the picture already says which relic it is. The relic grid dims until the pointer is over it. Selecting a line opens that effect, and closing it leads back. Below 900px the relic list moves underneath and the effect list is a bottom sheet.
+Selecting a relic opens it in the empty space under the slots: three rows, each an effect beside its curse. Selecting a row swaps the relic list for the effect list. The vessel list uses the same empty space. A loadout opens in the detailed view, and V hides it. There the six slots themselves become rows, top to bottom: number, picture, one line per effect, its curse in a second column. Names and frames stay out of it, since the picture already says which relic it is. The relic grid dims until the pointer is over it. Selecting a line opens that effect, and closing it leads back. Below 900px the relic list moves underneath and the effect list is a bottom sheet.
 
 Different from the game on purpose: all ten crests visible, vessel name shown, search and colour filters always visible, more relic rows, undo and review, equipped relics marked by a goblet.
 

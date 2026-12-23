@@ -103,9 +103,11 @@ export const setMoney = (m: Partial<Pick<Character, 'murks' | 'sigs'>>) => {
 }
 
 /* ---------- moving between screens ---------- */
-const CLOSED = { relic: 0, slot: null, want: null, q: '', cat: 'All', cursor: -1, mid: '' as Mid, rows: false, look: 0, picked: null, dialog: null as Dialog, toast: null }
+const CLOSED = { relic: 0, slot: null, want: null, q: '', cat: 'All', cursor: -1, mid: '' as Mid, look: 0, picked: null, dialog: null as Dialog, toast: null }
+/** What fills the space under the crests when nothing else is asked for. */
+const home = (): Mid => (get().rows ? 'detail' : '')
 export function go(screen: Screen, more: Partial<State> = {}) {
-  move({ ...CLOSED, ...more, screen })
+  move({ ...CLOSED, ...(screen === 'loadout' && !more.relic ? { mid: home() } : null), ...more, screen })
   setHash()
   window.scrollTo(0, 0)
   if (finePointer()) $('h1')?.focus({ preventScroll: true })
@@ -137,17 +139,14 @@ export function back() {
   else if (s.want !== null) move({ want: null })
   else if (s.picked) set({ picked: null })
   else if (s.relic) focusRelic(0)
-  else if (s.mid) move({ mid: '' })
+  else if (s.mid && s.mid !== 'detail') move({ mid: home() })
   else if (s.screen === 'loadout') go('characters')
 }
 
 /** Brings a relic into the space under the loadout. It grows out of wherever it was picked. */
 export function focusRelic(handle: number, slot: number | null = null) {
   if (handle && get().relic !== handle) startFrom(`b${handle}`, $(`[data-f="r${handle}"]`)?.getBoundingClientRect())
-  const s = get()
-  // Closing a relic opened from the detailed view leads back there.
-  const rows = s.relic ? s.rows : s.mid === 'detail'
-  move({ relic: handle, slot, want: null, q: '', cat: 'All', cursor: -1, mid: !handle && rows ? 'detail' : '', rows, ...(handle ? { look: handle } : null) })
+  move({ relic: handle, slot, want: null, q: '', cat: 'All', cursor: -1, mid: handle ? '' : home(), ...(handle ? { look: handle } : null) })
   setHash()
   if (handle && !wide()) scrollTo('.focusbox')
 }
@@ -167,7 +166,8 @@ export function openSlot(slot: number | null) {
 export const toggleMid = (mid: Mid) => {
   const open = get().mid !== mid
   if (get().relic) focusRelic(0)
-  move({ mid: open ? mid : '' })
+  if (mid === 'detail') move({ mid: open ? mid : '', rows: open })
+  else move({ mid: open ? mid : home() })
 }
 
 /* ---------- changing a relic ---------- */
@@ -267,7 +267,7 @@ export function askDelete(handles: number[]) {
 export function deleteRelics(handles: number[]) {
   const gone = new Set(handles)
   const s = get()
-  move({ ...edited(withoutRelics(char(), gone)), dialog: null, picked: null, look: 0, ...(gone.has(s.relic) ? { relic: 0, slot: null } : null) })
+  move({ ...edited(withoutRelics(char(), gone)), dialog: null, picked: null, look: 0, ...(gone.has(s.relic) ? { relic: 0, slot: null, mid: home() } : null) })
   setHash()
   say(`Deleted ${plural(gone.size, 'relic')}.`, true)
 }
@@ -312,7 +312,7 @@ export function equipHeld() {
   const fits = equipped().some((_, i) => !refusal(v, i, r))
   say(fits ? 'Every slot it fits is full. Drag it onto the relic you want to replace.' : `No slot in this vessel takes ${r.deep ? 'deep ' : ''}${COLORS[r.color].toLowerCase()} relics.`)
 }
-export const switchVessel = (vessel: number) => move({ ...edited(heroWith(get().hero, { vessel })), want: null, mid: '', look: 0 })
+export const switchVessel = (vessel: number) => move({ ...edited(heroWith(get().hero, { vessel })), want: null, mid: home(), look: 0 })
 
 /* ---------- presets ---------- */
 export function savePreset(name: string): string {

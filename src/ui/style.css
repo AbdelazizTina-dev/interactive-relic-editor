@@ -75,10 +75,10 @@ button:hover>.key,button.key:hover{background:#5673bd}
 .rows{display:grid;gap:calc(var(--u)*4)}.row{position:relative;display:grid;grid-template-columns:auto calc(var(--u)*78) minmax(0,1fr);gap:0 calc(var(--u)*14);align-items:center;padding:3px 0;transition:opacity .15s}
 .row>i{width:.7em;font-style:normal;color:var(--mute);text-align:center}
 .row:nth-child(4){margin-top:calc(var(--u)*4);padding-top:calc(var(--u)*10);background:linear-gradient(90deg,#8494c499,#8494c44d 60%,transparent) 0 0/100% 1px no-repeat}
-.does{display:grid;align-content:center;min-height:calc(var(--u)*78)}.pair{display:grid;grid-template-columns:minmax(0,1fr);gap:0 14px}.row.cursed .pair{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+.does{display:grid;align-content:center;min-height:calc(var(--u)*78)}.pair{display:grid;align-items:baseline;grid-template-columns:minmax(0,1fr);gap:0 14px}.row.cursed .pair{grid-template-columns:minmax(0,1.42fr) minmax(0,1fr)}
 .row .line{display:flex;gap:8px;align-items:baseline;padding:2px 6px;line-height:1.22;min-height:max(24px,calc(var(--u)*26))}.row .line b{font-weight:600;color:var(--moon);white-space:nowrap}
 .row .line:hover{background:linear-gradient(90deg,#7f9cec59,transparent)}.row .badge{align-self:flex-start;width:1.05em;height:1.05em;margin-top:.1em;background:none;border:0;box-shadow:none;opacity:.6}.row .badge svg{width:100%}
-.row .curse{color:var(--curse);font-size:var(--t4)}.row .needs{color:var(--ember);font-size:var(--t4)}.row .idle{color:var(--mute)}
+.row .curse{color:var(--curse);font-size:var(--t4)}.row .needs{color:var(--ember);font-size:var(--t4)}.row .line .mark{width:1.05em;height:1.05em;align-self:flex-start;margin-top:.1em}.row .idle{color:var(--mute)}
 .pair:not(:has(.line+.line)) .line{grid-column:1/-1}
 @media(min-width:900px){.loadout:has(.rows):not(:has(.want)) .tray-grid{opacity:.55;transition:opacity .2s}.loadout:has(.rows) .side:is(:hover,:focus-within) .tray-grid{opacity:1!important}}
 @media(max-width:600px){.row.cursed .pair{grid-template-columns:minmax(0,1fr)}.row .pair .curse,.row .pair .needs{margin:-2px 0 3px 1.5em}.over{padding-left:0}}

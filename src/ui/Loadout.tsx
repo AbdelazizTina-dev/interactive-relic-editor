@@ -3,7 +3,7 @@ import type { Relic } from '../core'
 import { editLine, focusRelic, go, toggleMid, turn, switchVessel, want } from './actions'
 import { Broken, Crest, frame, Goblet, Pool, VesselArt } from './art'
 import { Detail, FxBadge, Key, Nest } from './bits'
-import { isBad, nameOf, wordsOf, worksFor } from './effects'
+import { faults, isBad, nameOf, wordsOf, worksFor } from './effects'
 import { Focus } from './Focus'
 import { Library } from './Library'
 import { colorWord, relicOf, slotsOf, vesselOf } from './loadouts'
@@ -141,7 +141,7 @@ function SlotButton({ s, x }: { s: number; x: Relic | undefined }) {
       className="main"
       data-testid="loadout-slot"
       aria-label={`Slot ${s + 1}: ${x ? `${relicName(x)}, edit` : `empty, takes ${colorWord(color)}${s > 2 ? ', deep' : ''}`}`}
-      title={x && relicName(x)}
+      title={x && [relicName(x), ...x.effects.flatMap((e, i) => (e ? [nameOf(e) + (x.curses[i] ? ` (${nameOf(x.curses[i])})` : '')] : []))].join('\n')}
       onFocus={() => id && set({ look: id })}
       onClick={() => (id ? focusRelic(relic === id ? 0 : id) : want(s))}
     >
@@ -203,10 +203,12 @@ function Line({ r, i, hero }: { r: Relic; i: number; hero: number }) {
   const curse = r.curses[i]!
   const { text, tier } = wordsOf(id, hero)
   const idle = !worksFor(id, hero)
+  const c = useChar()
+  const wrong = isBad(c, r) ? faults(c, r).find((f) => f.kind !== 'unknown' && f.slots.includes(i)) : undefined
   return (
     <div className="pair">
-      <button className={`line${idle ? ' idle' : ''}`} aria-label={`${nameOf(id)}, change`} title={idle ? `Does nothing for ${HEROES[hero]}` : undefined} onClick={() => editLine(r.handle, i)}>
-        <FxBadge id={id} />
+      <button className={`line${idle ? ' idle' : ''}${wrong ? ' bad' : ''}`} aria-label={`${nameOf(id)}${wrong ? ', illegal' : ''}, change`} title={wrong ? wrong.text : idle ? `Does nothing for ${HEROES[hero]}` : undefined} onClick={() => editLine(r.handle, i)}>
+        {wrong ? <Broken /> : <FxBadge id={id} />}
         <span>
           {text}
           {tier && <b> {tier}</b>}

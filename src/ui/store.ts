@@ -41,7 +41,7 @@ export interface State {
   /** The loadout slot waiting for a relic to be chosen. */
   want: number | null
   mid: Mid
-  /** Whether the relic in focus was opened from the detailed view. */
+  /** Whether the loadout shows what every relic does. Kept until the player switches it. */
   rows: boolean
   /** The relic described at the bottom left. */
   look: number
@@ -60,7 +60,7 @@ export interface State {
 }
 
 const START: State = {
-  file: null, docs: {}, char: 0, screen: 'gate', hero: 0, relic: 0, slot: null, want: null, mid: '', rows: false, look: 0,
+  file: null, docs: {}, char: 0, screen: 'gate', hero: 0, relic: 0, slot: null, want: null, mid: '', rows: true, look: 0,
   q: '', cat: 'All', cursor: -1, tq: '', filter: 'all', sort: 'found', picked: null, dialog: null, toast: null,
 } // prettier-ignore
 
