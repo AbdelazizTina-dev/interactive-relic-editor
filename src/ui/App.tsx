@@ -1,6 +1,6 @@
 import { Component, useEffect } from 'react'
 import type { ReactNode } from 'react'
-import { back, clearSlot, closeFile, equipHeld, focusRelic, fromHash, openSlot, redo, toggleMid, turn, undo, unequip, unsaved, want } from './actions'
+import { back, clearSlot, closeFile, equipHeld, focusRelic, fromHash, keepUnsaved, openSlot, redo, toggleMid, turn, undo, unequip, unsaved, want } from './actions'
 import { Goblet } from './art'
 import { Key } from './bits'
 import { Dialogs } from './Dialogs'
@@ -19,6 +19,7 @@ export function App() {
   }, [screen])
   useEffect(() => {
     const stop = listenForDrags()
+    const stopKeeping = keepUnsaved()
     const leave = (e: BeforeUnloadEvent) => unsaved() && e.preventDefault()
     addEventListener('hashchange', fromHash)
     addEventListener('beforeunload', leave)
@@ -27,6 +28,7 @@ export function App() {
     fromHash()
     return () => {
       stop()
+      stopKeeping()
       removeEventListener('hashchange', fromHash)
       removeEventListener('beforeunload', leave)
       document.removeEventListener('keydown', onKey)

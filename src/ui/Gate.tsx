@@ -1,7 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Color, Relic } from '../core'
-import { openFile, openSample } from './actions'
+import { openFile, openKept, openSample } from './actions'
 import { Gem, VesselArt } from './art'
+import { allKept, forget } from './keep'
+import type { Kept } from './keep'
+import { plural } from './loadouts'
 
 const float = (handle: number, color: Color, n: number): Relic => ({
   handle, itemId: 0, color, deep: false, favorite: false, curses: [0, 0, 0],
@@ -13,18 +16,25 @@ export function Gate() {
   const [message, setMessage] = useState('')
   const [over, setOver] = useState(false)
   const [busy, setBusy] = useState(false)
-  const open = async (f: File | undefined) => {
-    if (!f || busy) return
+  const [kept, setKept] = useState<Kept[]>([])
+  useEffect(() => {
+    let here = true
+    void allKept().then((list) => here && setKept(list))
+    return () => void (here = false)
+  }, [])
+  const run = async (act: () => Promise<string>) => {
+    if (busy) return
     setBusy(true)
     setMessage('')
     // Lets the page show that it is working before the file keeps it busy.
     await new Promise((r) => setTimeout(r, 30))
-    const problem = await openFile(f)
+    const problem = await act()
     if (problem) {
       setMessage(problem)
       setBusy(false)
     }
   }
+  const open = (f: File | undefined) => (f ? run(() => openFile(f)) : undefined)
   return (
     <section
       className="gate"
@@ -43,6 +53,29 @@ export function Gate() {
       <div className="intro">
         <h1 tabIndex={-1}>Nightreign relic editor</h1>
         <p>Open your save, pick a Nightfarer, and rework one relic or the whole loadout.</p>
+        {kept.length > 0 && (
+          <div className="kept">
+            <h2>Continue where you left off</h2>
+            <ul>
+              {kept.map((k) => (
+                <li key={k.id}>
+                  <button className="go" data-testid="continue" disabled={busy} onClick={() => void run(() => openKept(k))}>
+                    Continue
+                  </button>
+                  <span>
+                    <code>{k.name}</code>, {plural(k.changes, 'change')}
+                    <small>
+                      {k.written ? 'Saved to a file' : 'Not saved to a file yet'}, {new Date(k.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}
+                    </small>
+                  </span>
+                  <button className="link" onClick={() => confirm(`Throw away ${plural(k.changes, 'change')} to ${k.name}?`) && (void forget(k.id), setKept(kept.filter((x) => x !== k)))}>
+                    Throw away
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <label className={`drop${over ? ' over' : ''}`} aria-busy={busy}>
           <input
             type="file"

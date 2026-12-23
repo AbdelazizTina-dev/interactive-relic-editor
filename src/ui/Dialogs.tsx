@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { COLORS, HEROES, parseLoadouts, relicName, SaveError, UNIQUE_RELICS, VESSELS } from '../core'
 import type { Color, Relic, Slots, UniqueRelic } from '../core'
 import { addUnique, deleteRelics, importLoadouts, markWritten, newRelic, putBack, saveFile } from './actions'
@@ -6,6 +6,7 @@ import { Broken, Gem } from './art'
 import { EffectLines, Flag, Modal } from './bits'
 import { isBad, issuesOf, nameOf } from './effects'
 import { compare, plural, relicOf, usesOf } from './loadouts'
+import { gameName } from './names'
 import { ShotDialog } from './Shot'
 import { set, use, useChar } from './store'
 
@@ -25,6 +26,9 @@ function SaveDialog() {
   const file = use((s) => s.file)!
   const docs = use((s) => s.docs)
   const char = use((s) => s.char)
+  const safe = use((s) => s.safe)
+  const name = gameName(file.name)
+  const still = safe ? 'Your changes are also kept in this browser, so closing or reloading the page does not lose them.' : 'Do not close or reload this page: your changes are only here.'
   const [state, setState] = useState<'' | 'busy' | 'asking' | 'saved' | 'cancelled' | 'started'>('')
   const [made, setMade] = useState<Uint8Array | null>(null)
   const [problem, setProblem] = useState('')
@@ -37,7 +41,13 @@ function SaveDialog() {
   const steamId = file.save?.steamId
   const resign = !!steamId && steam !== steamId
   const badSteam = resign && !/^7656\d{13}$/.test(steam)
-  const backupName = file.name.replace(/(\.[^.]*)?$/, `-original-${new Date().toISOString().slice(0, 10)}$1`)
+  useEffect(() => {
+    if (!resign || state === 'saved') return
+    const ask = (e: Event) => e.preventDefault()
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [resign, state])
+  const backupName = name.replace(/(\.[^.]*)?$/, `-original-${new Date().toISOString().slice(0, 10)}$1`)
   const [copy, setCopy] = useState('')
   const reason = (e: unknown) => (e instanceof SaveError ? e.message : `The file could not be written (${e instanceof Error ? e.message : String(e)}). Try another folder, such as Documents.`)
   const backup = async () => {
@@ -57,7 +67,7 @@ function SaveDialog() {
     setProblem('')
     setState('asking')
     try {
-      const how = await saveFile(file.name, out, plain)
+      const how = await saveFile(name, out, plain)
       if (how === 'saved') markWritten(file, docs)
       if (how === 'saved' || mine === turn.current) setState(how === 'cancelled' && before === 'saved' ? 'saved' : how)
     } catch (e) {
@@ -87,9 +97,9 @@ function SaveDialog() {
       {state === 'asking' ? (
         <div className="steps" role="status">
           <p>
-            Save <code>{file.name}</code> to your Desktop or Documents in the window your browser opened. Browsers may not write into the game’s own folder, so you copy it there afterwards.
+            Save <code>{name}</code> to your Desktop or Documents in the window your browser opened. Browsers may not write into the game’s own folder, so you copy it there afterwards.
           </p>
-          <p className="fine">No window? It can hide behind the browser: look with Alt+Tab. If it is gone, download the file instead. Do not reload: your changes are only on this page.</p>
+          <p className="fine">No window? It can hide behind the browser: look with Alt+Tab. If it is gone, download the file instead. {still}</p>
           <div className="acts">
             <button data-testid="save-plain" onClick={() => void handOver(made!, true)}>
               Download instead
@@ -100,16 +110,21 @@ function SaveDialog() {
         <div className="steps" role="status">
           {state === 'saved' && (
             <p>
-              Close the game, then copy <code>{file.name}</code> into the game’s save folder, in place of the old one.
+              Close the game, then copy <code>{name}</code> into the game’s save folder, in place of the old one.
             </p>
           )}
-          {state === 'cancelled' && <p>No file was written. Your changes are still here.</p>}
+          {state === 'cancelled' && (
+            <>
+              <p>No file was written. Your changes are still here.</p>
+              <p className="fine">Did no window open? Then download the file instead.</p>
+            </>
+          )}
           {state === 'started' && (
             <>
               <p>
-                Look for <code>{file.name}</code> in your downloads folder. If your browser added a number to the name, remove it. Close the game, then put it in place of the old one.
+                Look for <code>{name}</code> in your downloads folder. If your browser added a number to the name, remove it. Close the game, then put it in place of the old one.
               </p>
-              <p className="fine">No file? Your browser is blocking downloads from this page. Allow automatic downloads in the site settings beside the address, then try again. Do not reload: your changes are only on this page.</p>
+              <p className="fine">No file? Your browser is blocking downloads from this page. Allow automatic downloads in the site settings beside the address, then try again. {still}</p>
             </>
           )}
           <div className="acts">
@@ -121,6 +136,11 @@ function SaveDialog() {
             <button className={state === 'cancelled' ? 'go' : ''} data-testid="save-again" onClick={() => void handOver(made!)}>
               {state === 'cancelled' ? 'Save edited file' : 'Save it again'}
             </button>
+            {state === 'cancelled' && (
+              <button data-testid="save-plain" onClick={() => void handOver(made!, true)}>
+                Download instead
+              </button>
+            )}
             <button data-testid="download-backup" onClick={() => void backup()}>
               Save the original too
             </button>
@@ -132,7 +152,7 @@ function SaveDialog() {
           )}
           {copy && <p>{copy}</p>}
           <p className="fine">
-            The original is your save exactly as you opened it, under the name <code>{backupName}</code>. To go back to it, rename it to <code>{file.name}</code>.
+            The original is your save exactly as you opened it, under the name <code>{backupName}</code>. To go back to it, rename it to <code>{name}</code>.
           </p>
         </div>
       ) : (

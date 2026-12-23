@@ -53,6 +53,7 @@ test.describe('with a save', () => {
     await page.getByTestId('download-save').click()
     const heading = (name: string) => page.getByRole('heading', { name, exact: true })
     await expect(heading('Not saved yet')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByTestId('save-plain'), 'a way out where no window opens at all').toBeVisible()
     await page.getByTestId('save-again').click()
     await expect(heading('Not saved yet')).toBeVisible()
     const warns = () => page.evaluate(() => !dispatchEvent(new Event('beforeunload', { cancelable: true })))
@@ -186,6 +187,61 @@ test.describe('with a save', () => {
     await page.getByTestId('save-plain').click({ timeout: 30_000 })
     expect((await file).suggestedFilename()).toBe('NR0000.sl2')
     await expect(page.getByRole('heading', { name: 'Did the file arrive?' })).toBeVisible()
+  })
+
+  for (const [opened, handed] of [
+    ['NR0000 (1).sl2', 'NR0000.sl2'],
+    ['NR0000 - Copy.CO2', 'NR0000.co2'],
+    ['NR0000-original-2026-12-23.sl2', 'NR0000.sl2'],
+    ['memory (2).dat', 'memory.dat'],
+  ] as const)
+    test(`${opened} is handed back as ${handed}`, async () => {
+      expect((await import('../../src/ui/names')).gameName(opened)).toBe(handed)
+    })
+
+  test('unsaved work survives a closed tab, and a lost file', async ({ page, context }) => {
+    const { bytes } = makeSave('made-up PC save', '--platform', 'pc')
+    await page.goto('/')
+    await open(page, 'NR0000 (1).sl2', Buffer.from(bytes))
+    const murk = (p: Page) => p.locator('.money input').first()
+    const opened = await murk(page).inputValue()
+    await murk(page).fill('777777')
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(1500)
+    await page.close({ runBeforeUnload: false })
+
+    const next = await context.newPage()
+    await next.addInitScript(() => delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker)
+    await next.goto('/')
+    await expect(next.locator('.kept')).toContainText('NR0000 (1).sl2, 1 changeNot saved to a file yet')
+    await next.getByTestId('continue').click()
+    await expect(murk(next)).toHaveValue('777777', { timeout: 20_000 })
+    await next.getByRole('button', { name: 'Undo', exact: true }).click()
+    await expect(murk(next)).toHaveValue(opened)
+    await next.getByRole('button', { name: 'Redo', exact: true }).click()
+    await next.locator('#bar').getByRole('button', { name: /^Save/ }).click()
+    const file = next.waitForEvent('download')
+    await next.getByTestId('download-save').click()
+    // The game reads no "NR0000 (1).sl2".
+    expect((await file).suggestedFilename()).toBe('NR0000.sl2')
+    await expect(next.getByRole('dialog')).toContainText('kept in this browser')
+    await next.getByTestId('arrived').click({ timeout: 30_000 })
+    await next.waitForTimeout(1500)
+    await next.reload()
+    await expect(next.locator('.kept')).toContainText('Saved to a file')
+    await next.getByTestId('continue').click()
+    await expect(murk(next)).toHaveValue('777777', { timeout: 20_000 })
+    // Closed on purpose with unsaved changes: nothing comes back.
+    await murk(next).fill('5')
+    await next.keyboard.press('Enter')
+    await next.waitForTimeout(1500)
+    next.on('dialog', (d) => void d.accept())
+    await next.getByRole('button', { name: 'Close save' }).click()
+    await next.waitForTimeout(500)
+    await next.reload()
+    await expect(next.getByTestId('save-input')).toBeEnabled()
+    await next.waitForTimeout(500)
+    await expect(next.locator('.kept')).toHaveCount(0)
   })
 
   test('imports a loadout with two equal relics in one vessel, and saves it', async ({ page }) => {
