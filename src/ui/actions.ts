@@ -455,8 +455,9 @@ export async function saveFile(name: string, data: Uint8Array, plain = false): P
   return 'saved'
 }
 /** Records what a file was made from, so that the page knows nothing is left to lose. */
-export const markWritten = (from: State['docs']) => {
-  const { docs } = get()
+export const markWritten = (of: State['file'], from: State['docs']) => {
+  const { docs, file } = get()
+  if (file !== of) return
   set({ docs: Object.fromEntries(Object.entries(docs).map(([k, d]) => [k, { ...d, written: from[+k]!.now }])) })
 }
 

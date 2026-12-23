@@ -38,37 +38,48 @@ function SaveDialog() {
   const resign = !!steamId && steam !== steamId
   const badSteam = resign && !/^7656\d{13}$/.test(steam)
   const backupName = file.name.replace(/(\.[^.]*)?$/, `-original-${new Date().toISOString().slice(0, 10)}$1`)
-  const failed = (e: unknown) => {
-    // Anything but a refusal by the save engine comes from the browser or the disk, and its name helps more than a guess.
-    setProblem(e instanceof SaveError ? e.message : `The file could not be written (${e instanceof Error ? e.message : String(e)}). Try another folder.`)
-    setState('')
+  const [copy, setCopy] = useState('')
+  const reason = (e: unknown) => (e instanceof SaveError ? e.message : `The file could not be written (${e instanceof Error ? e.message : String(e)}). Try another folder, such as Documents.`)
+  const backup = async () => {
+    setCopy('')
+    try {
+      const how = file.bytes && (await saveFile(backupName, file.bytes))
+      setCopy(how === 'saved' ? 'The original is saved too.' : how === 'started' ? 'The original should be in your downloads folder.' : 'The original was not saved.')
+    } catch (e) {
+      setCopy(reason(e))
+    }
   }
-  const backup = () => void (file.bytes && saveFile(backupName, file.bytes).catch(failed))
   const turn = useRef(0)
+  /** A save window can answer late, after another one was opened or even another save. Only what still holds is shown. */
   const handOver = async (out: Uint8Array, plain = false) => {
     const mine = ++turn.current
+    const before = state
+    setProblem('')
     setState('asking')
-    const how = await saveFile(file.name, out, plain)
-    // An earlier window that is dismissed late must not hide what a later one did.
-    if (how !== 'saved' && mine !== turn.current) return
-    if (how === 'saved') markWritten(docs)
-    setState(how)
+    try {
+      const how = await saveFile(file.name, out, plain)
+      if (how === 'saved') markWritten(file, docs)
+      if (how === 'saved' || mine === turn.current) setState(how === 'cancelled' && before === 'saved' ? 'saved' : how)
+    } catch (e) {
+      if (mine !== turn.current) return
+      setProblem(reason(e))
+      setState(before === 'saved' ? 'saved' : '')
+    }
   }
   const write = async () => {
     setProblem('')
     setState('busy')
     await new Promise((r) => setTimeout(r, 30))
     try {
-      const out =
-        made ??
-        (await file.save!.write(
-          dirty.map((a) => a.d.now),
-          resign ? { steamId: steam } : {},
-        ))
+      const out = await file.save!.write(
+        dirty.map((a) => a.d.now),
+        resign ? { steamId: steam } : {},
+      )
       setMade(out)
       await handOver(out)
     } catch (e) {
-      failed(e)
+      setProblem(reason(e))
+      setState('')
     }
   }
   return (
@@ -76,11 +87,11 @@ function SaveDialog() {
       {state === 'asking' ? (
         <div className="steps" role="status">
           <p>
-            Pick a folder for <code>{file.name}</code> in the window your browser opened.
+            Save <code>{file.name}</code> to your Desktop or Documents in the window your browser opened. Browsers may not write into the game’s own folder, so you copy it there afterwards.
           </p>
           <p className="fine">No window? It can hide behind the browser: look with Alt+Tab. If it is gone, download the file instead. Do not reload: your changes are only on this page.</p>
           <div className="acts">
-            <button data-testid="save-plain" onClick={() => void handOver(made!, true).catch(failed)}>
+            <button data-testid="save-plain" onClick={() => void handOver(made!, true)}>
               Download instead
             </button>
           </div>
@@ -89,7 +100,7 @@ function SaveDialog() {
         <div className="steps" role="status">
           {state === 'saved' && (
             <p>
-              Close the game, then put <code>{file.name}</code> in place of the old one.
+              Close the game, then copy <code>{file.name}</code> into the game’s save folder, in place of the old one.
             </p>
           )}
           {state === 'cancelled' && <p>No file was written. Your changes are still here.</p>}
@@ -103,17 +114,23 @@ function SaveDialog() {
           )}
           <div className="acts">
             {state === 'started' && (
-              <button className="go" data-testid="arrived" onClick={() => (markWritten(docs), set({ dialog: null }))}>
+              <button className="go" data-testid="arrived" onClick={() => (markWritten(file, docs), set({ dialog: null }))}>
                 It arrived
               </button>
             )}
-            <button className={state === 'cancelled' ? 'go' : ''} data-testid="save-again" onClick={() => void handOver(made!).catch(failed)}>
+            <button className={state === 'cancelled' ? 'go' : ''} data-testid="save-again" onClick={() => void handOver(made!)}>
               {state === 'cancelled' ? 'Save edited file' : 'Save it again'}
             </button>
-            <button data-testid="download-backup" onClick={backup}>
+            <button data-testid="download-backup" onClick={() => void backup()}>
               Save the original too
             </button>
           </div>
+          {problem && (
+            <p className="problem" role="alert">
+              {problem}
+            </p>
+          )}
+          {copy && <p>{copy}</p>}
           <p className="fine">
             The original is your save exactly as you opened it, under the name <code>{backupName}</code>. To go back to it, rename it to <code>{file.name}</code>.
           </p>
@@ -134,11 +151,12 @@ function SaveDialog() {
                 <button className="go" data-testid="download-save" disabled={(!total && !resign) || state === 'busy' || badSteam || unfinished.length > 0} onClick={() => void write()}>
                   {state === 'busy' ? 'Writing and checking…' : 'Save edited file'}
                 </button>
-                <button data-testid="download-backup" onClick={backup}>
+                <button data-testid="download-backup" onClick={() => void backup()}>
                   Save the original
                 </button>
               </div>
-              <p className="fine">Keep a copy of the original as well, so you can always go back.</p>
+              <p className="fine">Save it to your Desktop or Documents, then copy it into the game’s folder with the game closed. Keep a copy of the original as well, so you can always go back.</p>
+              {copy && <p>{copy}</p>}
               {problem && (
                 <p className="problem" role="alert">
                   {problem}

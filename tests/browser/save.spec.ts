@@ -62,6 +62,76 @@ test.describe('with a save', () => {
     expect(await warns()).toBe(false)
     expect(await page.evaluate(() => (window as unknown as { written: unknown }).written)).toEqual([['NR0000.sl2', bytes.length]])
     expect(downloads).toBe(0)
+    // Dismissing a second copy does not undo the first.
+    await page.evaluate(() => (window as unknown as { answers: string[] }).answers.push('dismiss'))
+    await page.getByTestId('save-again').click()
+    await expect(heading('Saved')).toBeVisible()
+  })
+
+  test('a late or failed save window never leads to the wrong file or message', async ({ page }) => {
+    test.setTimeout(60_000)
+    const { openSave } = await engine()
+    const { bytes } = makeSave('made-up PC save', '--platform', 'pc')
+    await page.addInitScript(() => {
+      const w = window as unknown as { asked: { fail: () => void; save: () => void }[]; written: Blob[]; showSaveFilePicker: unknown }
+      w.asked = []
+      w.written = []
+      w.showSaveFilePicker = () =>
+        new Promise((yes) => {
+          const writable = { write: async (b: Uint8Array) => void w.written.push(new Blob([b as BlobPart])), close: async () => {} }
+          w.asked.push({ fail: () => yes({ createWritable: () => Promise.reject(new DOMException('locked', 'NoModificationAllowedError')) }), save: () => yes({ createWritable: async () => writable }) })
+        })
+    })
+    const answer = (n: number, how: 'fail' | 'save') => page.waitForFunction(([n, how]) => { const a = (window as unknown as { asked: Record<string, () => void>[] }).asked[n]; a?.[how]!(); return !!a }, [n, how] as const, { timeout: 30_000 }) // prettier-ignore
+    const heading = (name: string | RegExp) => page.getByRole('heading', { name })
+    const warns = () => page.evaluate(() => !dispatchEvent(new Event('beforeunload', { cancelable: true })))
+    const edit = async (murk: string) => {
+      await page.locator('.money input').first().fill(murk)
+      await page.keyboard.press('Enter')
+      await page.locator('#bar').getByRole('button', { name: /^Save/ }).click()
+    }
+    await page.goto('/')
+    await open(page, 'NR0000.sl2', Buffer.from(bytes))
+    await edit('777777')
+    await page.getByTestId('download-save').click()
+    await answer(0, 'fail')
+    await expect(page.getByRole('alert')).toContainText('could not be written')
+
+    // Another Steam ID after a failure has to reach the file.
+    await page.getByText('Move this save to another Steam account').click()
+    await page.getByLabel('Steam ID').fill('76561190000000001')
+    await page.getByTestId('download-save').click()
+    await answer(1, 'save')
+    await expect(heading('Saved')).toBeVisible({ timeout: 30_000 })
+    const written = await page.evaluate(async () => {
+      const read = new FileReader()
+      read.readAsDataURL((window as unknown as { written: Blob[] }).written.at(-1)!)
+      await new Promise((done) => (read.onload = done))
+      return (read.result as string).split(',')[1]!
+    })
+    expect((await openSave(new Uint8Array(Buffer.from(written, 'base64')))).steamId).toBe('76561190000000001')
+    await page.keyboard.press('Escape')
+
+    // A window that fails after the plain download was chosen.
+    await edit('888888')
+    await page.getByTestId('download-save').click()
+    await page.getByTestId('save-plain').click({ timeout: 30_000 })
+    await answer(2, 'fail')
+    await expect(heading('Did the file arrive?')).toBeVisible()
+    await expect(page.locator('dialog').getByRole('alert')).toHaveCount(0)
+    expect(await warns()).toBe(true)
+
+    // A window that answers when another save is open already.
+    await page.getByTestId('save-again').click()
+    await expect(heading('Choose where to save it')).toBeVisible()
+    await page.keyboard.press('Escape')
+    page.on('dialog', (d) => void d.accept())
+    await page.getByRole('button', { name: 'Close save' }).click()
+    await open(page, 'NR0000.sl2', Buffer.from(bytes))
+    await expect(page.locator('.money input').first()).not.toHaveValue('888888')
+    await answer(3, 'save')
+    await page.waitForFunction(() => (window as unknown as { written: Blob[] }).written.length === 2)
+    expect(await warns()).toBe(false)
   })
 
   test('edits one relic, and the backup is exactly the opened file', async ({ page }) => {
