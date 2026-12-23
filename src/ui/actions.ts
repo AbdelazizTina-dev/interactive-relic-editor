@@ -79,6 +79,7 @@ export async function openKept(k: Kept): Promise<string> {
 }
 
 async function openBytes(name: string, bytes: Uint8Array, kept?: Kept): Promise<string> {
+  if (keeping) void keepNow()
   try {
     const save = await openSave(bytes.slice())
     const read: Character[] = []
@@ -116,35 +117,41 @@ export async function openSample() {
   go('characters')
 }
 export const unsaved = (s = get()) => !!s.file?.save && Object.values(s.docs).some((d) => d.now !== d.written)
-export function closeFile() {
-  if (unsaved() && !confirm('Close this save? Your changes have not been saved to a file.')) return
-  const s = get()
-  if (s.file && unsaved(s)) void forget(s.file.id)
+export async function closeFile() {
+  const file = get().file
+  const safe = await Promise.race([keepNow(), new Promise<boolean>((r) => setTimeout(r, 3000, false))])
+  if (get().file !== file) return
+  if (unsaved() && !safe && !confirm('Close this save? This browser could not keep a copy, so your changes will be lost.')) return
+  const kept = unsaved() && safe
   reset()
   setHash()
+  if (kept) say('Your changes are kept. Continue them from here whenever you like.')
 }
 let keeping: ReturnType<typeof setTimeout> | undefined
+/** Whether the browser holds the changes as they are now. */
+async function keepNow(): Promise<boolean> {
+  clearTimeout(keeping)
+  keeping = undefined
+  const s = get()
+  const file = s.file
+  if (!file?.save || !file.bytes) return true
+  const changed = Object.values(s.docs).filter((d) => d.now !== d.original)
+  if (!changed.length) return forget(file.id).then(() => true)
+  const changes = changed.reduce((n, d) => n + compare(d.original, d.now).count, 0)
+  const safe = await keep({ id: file.id, name: file.name, at: Date.now(), changes, written: !unsaved(s), now: changed.map((d) => d.now) }, file.bytes)
+  if (get().file === file && get().safe !== safe) set({ safe })
+  return safe
+}
 /** Keeps unsaved work in the browser a moment after every change. */
 export function keepUnsaved() {
   let docs = get().docs
-  const write = () => {
-    clearTimeout(keeping)
-    keeping = undefined
-    const s = get()
-    if (!s.file?.save || !s.file.bytes) return
-    const changed = Object.values(s.docs).filter((d) => d.now !== d.original)
-    if (!changed.length) return void forget(s.file.id)
-    const changes = changed.reduce((n, d) => n + compare(d.original, d.now).count, 0)
-    const file = s.file
-    void keep({ id: s.file.id, name: s.file.name, at: Date.now(), changes, written: !unsaved(s), now: changed.map((d) => d.now) }, s.file.bytes).then((safe) => get().file === file && get().safe !== safe && set({ safe }))
-  }
-  const leaving = () => keeping && write()
+  const leaving = () => void (keeping && keepNow())
   document.addEventListener('visibilitychange', leaving)
   const stop = watch(() => {
     if (get().docs === docs) return
     docs = get().docs
     clearTimeout(keeping)
-    keeping = setTimeout(write, 300)
+    keeping = setTimeout(() => void keepNow(), 300)
   })
   return () => {
     clearTimeout(keeping)
