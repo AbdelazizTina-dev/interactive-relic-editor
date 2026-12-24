@@ -1,12 +1,13 @@
 import { Component, useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { back, clearSlot, closeFile, equipHeld, focusRelic, fromHash, keepUnsaved, openSlot, redo, toggleMid, turn, undo, unequip, unsaved, want } from './actions'
-import { Goblet } from './art'
+import { Goblet, Picture } from './art'
 import { Key } from './bits'
 import { Dialogs } from './Dialogs'
 import { cancelDrag, listenForDrags } from './drag'
 import { $ } from './flight'
 import { Gate } from './Gate'
+import { endGuide, Guide } from './Guide'
 import { Loadout } from './Loadout'
 import { compare, plural, slotsOf } from './loadouts'
 import { People } from './People'
@@ -25,6 +26,8 @@ export function App() {
     addEventListener('beforeunload', leave)
     document.addEventListener('keydown', onKey)
     document.addEventListener('paste', onPaste)
+    document.addEventListener('dragover', onFileOver)
+    document.addEventListener('drop', onFileDrop)
     fromHash()
     return () => {
       stop()
@@ -33,6 +36,8 @@ export function App() {
       removeEventListener('beforeunload', leave)
       document.removeEventListener('keydown', onKey)
       document.removeEventListener('paste', onPaste)
+      document.removeEventListener('dragover', onFileOver)
+      document.removeEventListener('drop', onFileDrop)
     }
   }, [])
   return (
@@ -42,6 +47,7 @@ export function App() {
         <main id="app">{screen === 'gate' ? <Gate /> : screen === 'characters' ? <People /> : <Loadout />}</main>
         {screen === 'loadout' && <Foot />}
         <Dialogs />
+        <Guide />
         <Toast />
       </Broke>
       <div id="air" aria-hidden="true" />
@@ -92,13 +98,14 @@ function Bar() {
         <Goblet />
       </span>
       <h1 tabIndex={-1}>{screen === 'loadout' ? 'Relic Rites' : 'Choose a Nightfarer'}</h1>
+      {file && (
+        <button className="go" data-do="shot" title="Or drop or paste a picture anywhere" onClick={() => set({ dialog: { kind: 'shot', files: [] } })}>
+          <Picture />
+          Build from screenshot
+        </button>
+      )}
       <div className="tools">
         {screen === 'characters' && <button onClick={closeFile}>Close save</button>}
-        {file && (
-          <button data-do="shot" title="Or paste a picture with Ctrl+V" onClick={() => set({ dialog: { kind: 'shot', files: [] } })}>
-            From screenshot
-          </button>
-        )}
         <button data-do="undo" disabled={!doc.past.length} onClick={undo}>
           Undo
         </button>
@@ -173,19 +180,33 @@ function Toast() {
   )
 }
 
-/** A picture pasted anywhere is taken as a build to copy. */
-function onPaste(e: ClipboardEvent) {
-  const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'))
-  if (!files.length || !get().file || get().dialog) return
+/** A picture pasted or dropped anywhere is taken as a build to copy. Without a save it waits for one. */
+function takePictures(list: FileList | undefined): boolean {
+  const files = [...(list ?? [])].filter((f) => f.type.startsWith('image/'))
+  const s = get()
+  // The guide gives way to a real picture. Any other window keeps its own business.
+  if (!files.length || (s.dialog && s.dialog.kind !== 'shot')) return false
+  if (!s.file) set({ waiting: [...s.waiting, ...files] })
+  else {
+    if (s.guide !== null) endGuide(true)
+    set({ dialog: { kind: 'shot', files } })
+  }
+  return true
+}
+const onPaste = (e: ClipboardEvent) => takePictures(e.clipboardData?.files) && e.preventDefault()
+const onFileOver = (e: DragEvent) => e.dataTransfer?.types.includes('Files') && e.preventDefault()
+/** Left alone, the browser would leave the page and show the file. */
+function onFileDrop(e: DragEvent) {
+  if (!e.dataTransfer?.files.length || e.defaultPrevented) return
   e.preventDefault()
-  set({ dialog: { kind: 'shot', files } })
+  takePictures(e.dataTransfer.files)
 }
 
 function onKey(e: KeyboardEvent) {
   const t = e.target as HTMLElement
   const input = t instanceof HTMLInputElement ? t : null
   const s = get()
-  if (!s.file) return
+  if (!s.file || s.guide !== null) return
   if ((e.ctrlKey || e.metaKey) && !input?.value && !s.dialog && /^[zy]$/i.test(e.key)) {
     e.preventDefault()
     return e.key.toLowerCase() === 'y' || e.shiftKey ? redo() : undo()

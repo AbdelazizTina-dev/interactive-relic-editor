@@ -43,6 +43,8 @@ Open: whether curses stay as paired slots that lock on normal relics, and whethe
 Motion never blocks input: flying copies ignore the pointer and a new action cancels them. With reduced motion everything jumps to its end state.
 
 ## Interaction rules
+- "Build from screenshot" is the one filled button in the header, on every screen with a save open (Aziz asked for it to stand out). A picture dropped or pasted anywhere does the same, and waits if no save is open yet.
+- The first-visit guide covers only that feature: four steps, Skip and Esc at every one, never twice in one browser. It shows an example and never changes the save. "Show me an example" brings it back.
 - Everything that can be dragged can also be done with a click and with the keyboard.
 - Dropping anywhere on the relic lands in the nearest slot. No precise aim needed.
 - Illegal effect combinations are allowed. The warning says which slots and why, and follows the relic to every screen.

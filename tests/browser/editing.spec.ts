@@ -154,7 +154,8 @@ test('nothing is requested from the network while editing @touch', async ({ page
   await page.waitForTimeout(500)
   expect(outside).toEqual([])
   expect(sent).toEqual([])
-  expect(await page.evaluate(() => [localStorage.length, sessionStorage.length, document.cookie])).toEqual([0, 0, ''])
+  // All that is remembered is that the guide was seen.
+  expect(await page.evaluate(() => [Object.keys(localStorage), sessionStorage.length, document.cookie])).toEqual([['relic-editor.guide'], 0, ''])
 })
 
 test('the back button goes back, and a reload does not break the page', async ({ page }) => {
