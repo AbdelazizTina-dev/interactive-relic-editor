@@ -58,6 +58,10 @@ export interface State {
   /** Relics ticked in selection mode, or null outside it. */
   picked: ReadonlySet<number> | null
   dialog: Dialog
+  /** The open step of the guide to screenshots, or null. */
+  guide: number | null
+  /** Pictures handed over before a save was open. */
+  waiting: File[]
   /** Whether this browser holds a copy of the changes. */
   safe: boolean
   toast: { text: string; undo: boolean; n: number } | null
@@ -65,7 +69,7 @@ export interface State {
 
 const START: State = {
   file: null, docs: {}, char: 0, screen: 'gate', hero: 0, relic: 0, slot: null, want: null, mid: '', rows: true, look: 0,
-  q: '', cat: 'All', cursor: -1, tq: '', filter: 'all', sort: 'found', picked: null, dialog: null, safe: false, toast: null,
+  q: '', cat: 'All', cursor: -1, tq: '', filter: 'all', sort: 'found', picked: null, dialog: null, guide: null, waiting: [], safe: false, toast: null,
 } // prettier-ignore
 
 let state = START

@@ -55,6 +55,14 @@ export const Gem = memo(({ r }: { r: Relic }) => <img className="gem" src={relic
 /** The violet frame marks relics with two or three effects, as in the game. */
 export const frame = (r: Relic) => (sizeOf(r) > 1 ? 'violet' : 'teal')
 
+/** A picture with a relic in it: copying a build from a screenshot. */
+export const Picture = () => (
+  <svg className="picture" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4" />
+    <path d="m12 7 4.2 5-4.2 5-4.2-5zM7.8 12h8.4" />
+  </svg>
+)
+
 /* ---------- slots and vessels ---------- */
 /** The light a slot gives off: a low, ragged fire in the slot's color. Color 4 takes any relic. */
 const poolPicture = (c: number) =>

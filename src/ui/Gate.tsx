@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import type { Color, Relic } from '../core'
 import { openFile, openKept, openSample } from './actions'
-import { Gem, VesselArt } from './art'
+import { Gem, Picture, VesselArt } from './art'
 import { allKept, forget } from './keep'
 import type { Kept } from './keep'
 import { plural } from './loadouts'
+import { set, use } from './store'
 
 const float = (handle: number, color: Color, n: number): Relic => ({
   handle, itemId: 0, color, deep: false, favorite: false, curses: [0, 0, 0],
@@ -16,6 +17,7 @@ export function Gate() {
   const [message, setMessage] = useState('')
   const [over, setOver] = useState(false)
   const [busy, setBusy] = useState(false)
+  const waiting = use((s) => s.waiting)
   const [kept, setKept] = useState<Kept[]>([])
   useEffect(() => {
     let here = true
@@ -40,7 +42,14 @@ export function Gate() {
       className="gate"
       onDragOver={(e) => (e.preventDefault(), setOver(true))}
       onDragLeave={(e) => e.currentTarget.contains(e.relatedTarget as Node) || setOver(false)}
-      onDrop={(e) => (e.preventDefault(), setOver(false), void open(e.dataTransfer.files[0]))}
+      onDrop={(e) => {
+        setOver(false)
+        const f = e.dataTransfer.files[0]
+        // Pictures are taken by the page as a whole.
+        if (!f || f.type.startsWith('image/')) return
+        e.preventDefault()
+        void open(f)
+      }}
     >
       <div className="altar" aria-hidden="true">
         <VesselArt name="Wylder's Chalice" />
@@ -53,6 +62,19 @@ export function Gate() {
       <div className="intro">
         <h1 tabIndex={-1}>Nightreign relic editor</h1>
         <p>Open your save, pick a Nightfarer, and rework one relic or the whole loadout.</p>
+        <p className="promise" role="status">
+          <Picture />
+          {waiting.length ? (
+            <span>
+              {plural(waiting.length, 'screenshot')} ready. Open your save to build from {waiting.length > 1 ? 'them' : 'it'}.{' '}
+              <button className="link" onClick={() => set({ waiting: [] })}>
+                Remove
+              </button>
+            </span>
+          ) : (
+            <span>Seen a build you like? Copy it from a screenshot.</span>
+          )}
+        </p>
         {kept.length > 0 && (
           <div className="kept">
             <h2>Continue where you left off</h2>

@@ -5,7 +5,7 @@ import { Broken, Crest, Pool } from './art'
 import { Nest } from './bits'
 import { isBad } from './effects'
 import { plural, relicOf, slotsOf } from './loadouts'
-import { use, useChar } from './store'
+import { get, set, use, useChar } from './store'
 
 function Money({ label, value, max, onSet }: { label: string; value: number; max: number; onSet: (n: number) => void }) {
   const [text, setText] = useState(String(value))
@@ -27,6 +27,10 @@ export function People() {
   const c = useChar()
   const file = use((s) => s.file)!
   const char = use((s) => s.char)
+  useEffect(() => {
+    const files = get().waiting
+    if (files.length) set({ waiting: [], dialog: { kind: 'shot', files } })
+  }, [])
   return (
     <section className="people">
       <div className="head">

@@ -3,12 +3,14 @@ import { canCarryCurse, closestBuild, COLORS, EFFECTS, exactBuild, HEROES, isUni
 import type { Color, HeroIndex, Outcome, Slots, WantedBuild } from '../core'
 import { combine, nothing, swapPages } from '../shot/parse'
 import type { Line, Read, ShotRelic } from '../shot/parse'
+import { exampleCuts, EXAMPLE } from './example'
+import { showsExample, startGuide } from './Guide'
 import { wearPlan } from './actions'
 import { Broken } from './art'
 import { Modal } from './bits'
 import { nameOf } from './effects'
 import { plural } from './loadouts'
-import { useChar } from './store'
+import { use, useChar } from './store'
 
 const byName = new Map(PICKABLE_EFFECTS.map((f) => [f.name.toLowerCase(), f]))
 const NAMES = [...new Set(PICKABLE_EFFECTS.filter((f) => !f.curse).map((f) => f.name))].sort()
@@ -97,6 +99,18 @@ export function ShotDialog({ files }: { files: File[] }) {
   const [problem, setProblem] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const gone = useRef(false)
+  const example = use((s) => showsExample(s.guide))
+  useEffect(() => {
+    if (!example) return
+    setRelics(EXAMPLE)
+    setCuts(exampleCuts())
+    setHero(0)
+    return () => {
+      setRelics([])
+      setCuts(new Map())
+      setHero(null)
+    }
+  }, [example])
 
   const take = async (list: File[]) => {
     const pictures = list.filter((f) => f.type.startsWith('image/'))
@@ -126,19 +140,18 @@ export function ShotDialog({ files }: { files: File[] }) {
   }
   useEffect(() => {
     gone.current = false
-    if (files.length) void take(files)
-    const paste = (e: ClipboardEvent) => {
-      const list = [...(e.clipboardData?.files ?? [])]
-      if (!list.length) return
-      e.preventDefault()
-      void take(list)
-    }
-    document.addEventListener('paste', paste)
     return () => {
       gone.current = true
-      document.removeEventListener('paste', paste)
     }
   }, [])
+
+  // Also those pasted or dropped while this is open.
+  const taken = useRef<File[] | null>(null)
+  useEffect(() => {
+    if (!files.length || taken.current === files) return
+    taken.current = files
+    void take(files)
+  }, [files])
 
   const some = relics.some((r) => r.effects.some((e) => e.id))
   const ready = hero !== null && some && !busy
@@ -202,7 +215,10 @@ export function ShotDialog({ files }: { files: File[] }) {
       </div>
       {!relics.length && !busy && (
         <p className="fine">
-          Works with the game’s screens that list the effects of three relics as text, such as Status, in English. A frame from a video is fine. The pictures stay on your computer.
+          Works with the game’s screens that list the effects of three relics as text, such as Status, in English. A frame from a video is fine. The pictures stay on your computer.{' '}
+          <button className="link" onClick={() => startGuide(1)}>
+            Show me an example
+          </button>
         </p>
       )}
       {problem && (
