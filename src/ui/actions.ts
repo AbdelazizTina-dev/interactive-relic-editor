@@ -7,6 +7,7 @@ import { $, finePointer, flash, land, scrollTo, shake, startFrom, wide } from '.
 import { fileOf, forget, keep } from './keep'
 import type { Kept } from './keep'
 import { colorBlocks, colorWord, compare, plural, refusal, relicOf, sameRelic, slotsOf, usesOf, withoutRelics } from './loadouts'
+import { isDaybreak } from './names'
 import { charOf, docOf, get, move, reset, set, watch } from './store'
 import type { Dialog, Doc, Mid, Screen, State } from './store'
 
@@ -60,6 +61,7 @@ const docsOf = (list: Character[]): State['docs'] => {
 }
 
 export async function openFile(file: File): Promise<string> {
+  if (isDaybreak(file.name)) return 'This is a save of the Daybreak mod, which changes what effects do. This editor supports NR0000.sl2 and Seamless Co-op’s NR0000.co2.'
   if (file.size > 64 * 1024 * 1024) return 'That file is far too large to be a Nightreign save.'
   try {
     return await openBytes(file.name, new Uint8Array(await file.arrayBuffer()))
@@ -260,6 +262,7 @@ export function focusRelic(handle: number, slot: number | null = null) {
 }
 /** From the detailed view straight to one effect or curse. */
 export function editLine(handle: number, slot: number) {
+  if (relicOf(char(), handle)?.foreign) return focusRelic(handle)
   focusRelic(handle, slot)
   if (finePointer()) $('#q')?.focus({ preventScroll: true })
 }
@@ -282,7 +285,7 @@ export const toggleMid = (mid: Mid) => {
 export function place(id: number, target: number, from?: DOMRect) {
   const s = get()
   const r = relicOf(char(), s.relic)
-  if (!r) return
+  if (!r || r.foreign) return
   if (isCurse(id) && target < 3) target += 3
   if (!isCurse(id) && target > 2) target -= 3
   if (target > 2 && !r.effects[target - 3]) return say('Give that slot an effect first, then its curse.')
@@ -294,12 +297,12 @@ export function place(id: number, target: number, from?: DOMRect) {
 }
 export function clearSlot(slot: number | null) {
   const r = relicOf(char(), get().relic)
-  if (!r || slot === null || !(slot > 2 ? r.curses[slot - 3] : r.effects[slot])) return
+  if (!r || r.foreign || slot === null || !(slot > 2 ? r.curses[slot - 3] : r.effects[slot])) return
   move({ ...edited(relicWith(settle(withEffect(r, slot, 0)))), slot })
 }
 export function setColor(color: Color) {
   const r = relicOf(char(), get().relic)
-  if (!r || r.color === color) return
+  if (!r || r.foreign || r.color === color) return
   const no = colorBlocks(char(), r, color)
   if (no.length) return say(`A ${colorWord(color)} relic does not fit where this one is equipped (${no.slice(0, 2).join('; ')}${no.length > 2 ? ` and ${no.length - 2} more` : ''}). Unequip it there first.`)
   move(edited(relicWith(settle({ ...r, color }))))
@@ -359,7 +362,7 @@ export function addRelics(list: Relic[]) {
 }
 export function duplicate() {
   const r = relicOf(char(), get().relic)
-  if (!r || noRoom(1)) return
+  if (!r || r.foreign || noRoom(1)) return
   const [x] = add([{ ...r, favorite: false }])
   set(edited({ ...char(), relics: [x!, ...char().relics] }))
   focusRelic(x!.handle)
@@ -415,6 +418,7 @@ export function equipHeld() {
   const r = relicOf(char(), get().relic)
   if (!r) return
   const v = hero().vessel
+  if (r.foreign) return say(refusal(v, 0, r))
   const free = equipped().findIndex((id, i) => !id && !refusal(v, i, r))
   if (free >= 0) return equip(r.handle, free)
   const fits = equipped().some((_, i) => !refusal(v, i, r))

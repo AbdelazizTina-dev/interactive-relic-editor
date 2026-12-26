@@ -2,7 +2,7 @@ import { canCarryCurse, COLORS, EFFECTS, HEROES, isUniqueRelic, relicName, settl
 import type { Color, Relic } from '../core'
 import { askDelete, clearSlot, duplicate, equipHeld, focusRelic, openSlot, repair, setColor, toggleFavorite, unequip, want } from './actions'
 import { Badge, Broken, frame, Star } from './art'
-import { FxBadge, Nest } from './bits'
+import { EffectLines, FxBadge, Nest } from './bits'
 import { faults, isBad, issuesOf, isUnsure, nameOf, worksFor } from './effects'
 import { usesOf } from './loadouts'
 import { use, useChar } from './store'
@@ -87,7 +87,7 @@ export function Focus({ r, at }: { r: Relic; at: number }) {
           <button className="fav" aria-pressed={r.favorite} aria-label="Favorite" title="Favorite" onClick={toggleFavorite}>
             <Star />
           </button>
-          {!isUniqueRelic(r) && (
+          {!isUniqueRelic(r) && !r.foreign && (
             <div className="hues" role="group" aria-label="Relic color">
               {([0, 1, 2, 3] as Color[]).map((k) => (
                 <button key={k} aria-pressed={r.color === k} aria-label={COLORS[k]} title={`Make it ${COLORS[k].toLowerCase()}`} onClick={() => setColor(k)}>
@@ -134,7 +134,7 @@ export function Focus({ r, at }: { r: Relic; at: number }) {
         {others.length > 0 && <p className="also">Also used by {others.join(', ')}. Changes apply there too.</p>}
       </div>
       <div className="pairs">
-        <ul className="sockets">{[0, 1, 2].map(pair)}</ul>
+        <ul className="sockets">{r.foreign ? <EffectLines r={r} /> : [0, 1, 2].map(pair)}</ul>
         <div className="acts">
           {at >= 0 ? (
             <>
@@ -142,9 +142,9 @@ export function Focus({ r, at }: { r: Relic; at: number }) {
               <button onClick={() => unequip(at)}>Unequip</button>
             </>
           ) : (
-            <button onClick={equipHeld}>Equip</button>
+            !r.foreign && <button onClick={equipHeld}>Equip</button>
           )}
-          <button onClick={duplicate}>Duplicate</button>
+          {!r.foreign && <button onClick={duplicate}>Duplicate</button>}
           <button onClick={() => askDelete([r.handle])}>Delete</button>
         </div>
       </div>

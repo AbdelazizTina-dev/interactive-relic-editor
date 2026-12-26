@@ -6,7 +6,8 @@ import { Broken, Gem } from './art'
 import { EffectLines, Flag, Modal } from './bits'
 import { isBad, issuesOf, nameOf } from './effects'
 import { compare, plural, relicOf, usesOf } from './loadouts'
-import { gameName } from './names'
+import { gameName, kindOf, KINDS } from './names'
+import type { Kind } from './names'
 import { ShotDialog } from './Shot'
 import { BuildDialog, ShareDialog } from './Share'
 import { set, use, useChar } from './store'
@@ -25,13 +26,24 @@ export function Dialogs() {
 
 const words = (r: Relic) => r.effects.map((id, i) => (id ? nameOf(id) + (r.curses[i] ? ` (${nameOf(r.curses[i]!)})` : '') : '')).filter(Boolean)
 
+/** The two versions of the game keep separate progress, so a file for the other one can cost what is there. */
+const Replaces = ({ name, kind }: { name: string; kind: Kind }) => (
+  <p className="problem" role="note" data-testid="replaces">
+    If the game’s folder already holds an <code>{name}</code>, this one replaces all your progress in {kind === 'co2' ? 'Seamless Co-op' : 'the game without Seamless Co-op'}. Copy that file somewhere safe first.
+  </p>
+)
+
 function SaveDialog() {
   const file = use((s) => s.file)!
   const docs = use((s) => s.docs)
   const char = use((s) => s.char)
   const safe = use((s) => s.safe)
-  const name = gameName(file.name)
-  const still = safe ? 'Your changes are also kept in this browser, so closing or reloading the page does not lose them.' : 'Do not close or reload this page: your changes are only here.'
+  const own = kindOf(file.name)
+  const [kind, setKind] = useState(own)
+  /** Meant for the other version of the game than the one it came from. */
+  const swapped = kind !== own
+  const name = gameName(file.name, kind)
+  const ownName = gameName(file.name)
   const [state, setState] = useState<'' | 'busy' | 'asking' | 'saved' | 'cancelled' | 'started'>('')
   const [made, setMade] = useState<Uint8Array | null>(null)
   const [problem, setProblem] = useState('')
@@ -39,6 +51,7 @@ function SaveDialog() {
   const all = useMemo(() => Object.values(docs).map((d) => ({ d, x: compare(d.original, d.now) })), [docs])
   const dirty = all.filter((a) => a.x.count)
   const total = dirty.reduce((n, a) => n + a.x.count, 0)
+  const still = !total ? '' : safe ? 'Your changes are also kept in this browser, so closing or reloading the page does not lose them.' : 'Do not close or reload this page: your changes are only here.'
   const unfinished = Object.values(docs).flatMap((d) => d.now.relics.filter((r) => !r.effects.some(Boolean) && !d.original.relics.includes(r)))
   const illegal = dirty.reduce((n, a) => n + [...a.x.added, ...a.x.changed.map((c) => c.now)].filter((r) => isBad(a.d.now, r)).length, 0)
   const steamId = file.save?.steamId
@@ -50,7 +63,7 @@ function SaveDialog() {
     window.addEventListener('beforeunload', ask)
     return () => window.removeEventListener('beforeunload', ask)
   }, [resign, state])
-  const backupName = name.replace(/(\.[^.]*)?$/, `-original-${new Date().toISOString().slice(0, 10)}$1`)
+  const backupName = ownName.replace(/(\.[^.]*)?$/, `-original-${new Date().toISOString().slice(0, 10)}$1`)
   const [copy, setCopy] = useState('')
   const reason = (e: unknown) => (e instanceof SaveError ? e.message : `The file could not be written (${e instanceof Error ? e.message : String(e)}). Try another folder, such as Documents.`)
   const backup = async () => {
@@ -96,7 +109,7 @@ function SaveDialog() {
     }
   }
   return (
-    <Modal title={state === 'asking' ? 'Choose where to save it' : state === 'saved' ? 'Saved' : state === 'started' ? 'Did the file arrive?' : state === 'cancelled' ? 'Not saved yet' : total ? `Save ${plural(total, 'change')}` : 'Nothing changed yet'} className="saving">
+    <Modal title={state === 'asking' ? 'Choose where to save it' : state === 'saved' ? 'Saved' : state === 'started' ? 'Did the file arrive?' : state === 'cancelled' ? 'Not saved yet' : total ? `Save ${plural(total, 'change')}` : swapped ? 'Save a copy' : 'Nothing changed yet'} className="saving">
       {state === 'asking' ? (
         <div className="steps" role="status">
           <p>
@@ -113,7 +126,7 @@ function SaveDialog() {
         <div className="steps" role="status">
           {state === 'saved' && (
             <p>
-              Close the game, then copy <code>{name}</code> into the game’s save folder, in place of the old one.
+              Close the game, then copy <code>{name}</code> into the game’s save folder, {swapped ? 'beside the one you opened' : 'in place of the old one'}.
             </p>
           )}
           {state === 'cancelled' && (
@@ -125,11 +138,12 @@ function SaveDialog() {
           {state === 'started' && (
             <>
               <p>
-                Look for <code>{name}</code> in your downloads folder. If your browser added a number to the name, remove it. Close the game, then put it in place of the old one.
+                Look for <code>{name}</code> in your downloads folder. If your browser added a number to the name, remove it. Close the game, then {swapped ? 'put it beside the one you opened' : 'put it in place of the old one'}.
               </p>
               <p className="fine">No file? Your browser is blocking downloads from this page. Allow automatic downloads in the site settings beside the address, then try again. {still}</p>
             </>
           )}
+          {(state === 'saved' || state === 'started') && swapped && <Replaces name={name} kind={kind!} />}
           <div className="acts">
             {state === 'started' && (
               <button className="go" data-testid="arrived" onClick={() => (markWritten(file, docs), set({ dialog: null }))}>
@@ -155,7 +169,7 @@ function SaveDialog() {
           )}
           {copy && <p>{copy}</p>}
           <p className="fine">
-            The original is your save exactly as you opened it, under the name <code>{backupName}</code>. To go back to it, rename it to <code>{name}</code>.
+            The original is your save exactly as you opened it, under the name <code>{backupName}</code>. To go back to it, rename it to <code>{ownName}</code>.
           </p>
         </div>
       ) : (
@@ -169,10 +183,22 @@ function SaveDialog() {
                   {illegal > 0 && ` ${plural(illegal, 'relic')} you changed could not exist in the game, which makes it easier to notice.`}
                 </p>
               </div>
+              {own && (
+                <div className="kinds" role="radiogroup" aria-label="Save it for">
+                  <span>Save it for</span>
+                  {(Object.keys(KINDS) as Kind[]).map((k) => (
+                    <label key={k}>
+                      <input type="radio" name="kind" checked={kind === k} onChange={() => setKind(k)} />
+                      {KINDS[k]} (.{k})
+                    </label>
+                  ))}
+                </div>
+              )}
+              {swapped && <Replaces name={name} kind={kind!} />}
               {unfinished.length > 0 && <p className="problem">{plural(unfinished.length, 'relic')} without any effect. Give each at least one effect, or delete it, before saving.</p>}
               <div className="acts">
-                <button className="go" data-testid="download-save" disabled={(!total && !resign) || state === 'busy' || badSteam || unfinished.length > 0} onClick={() => void write()}>
-                  {state === 'busy' ? 'Writing and checking…' : 'Save edited file'}
+                <button className="go" data-testid="download-save" disabled={(!total && !resign && !swapped) || state === 'busy' || badSteam || unfinished.length > 0} onClick={() => void write()}>
+                  {state === 'busy' ? 'Writing and checking…' : swapped ? `Save as ${name}` : 'Save edited file'}
                 </button>
                 <button data-testid="download-backup" onClick={() => void backup()}>
                   Save the original

@@ -31,6 +31,22 @@ describe('reading', () => {
     expect(Object.keys(c.heroes[3]!.loadouts)).toHaveLength(11)
   })
 
+  it('keeps a relic it does not know where it is, and refuses to change or move it', async () => {
+    // Slot 1 of this vessel takes red relics, so that is what the relic must be.
+    const options: FakeOptions = { relics: [...SOME_RELICS, { id: 99, effects: [7000000] }], presets: [{ hero: 0, vessel: redVessel, slots: [4, -1, -1, -1, -1, -1], name: 'Modded' }] }
+    const handle = handleOf(4)
+    const c = await edit(options, (c) => withHero({ ...c, murks: 1 }, { loadouts: { ...c.heroes[0]!.loadouts, [redVessel]: first(handle) } }))
+    const r = c.relics.find((r) => r.handle === handle)!
+    expect(r).toMatchObject({ itemId: 99, color: 0, deep: false, foreign: true })
+    expect(issues(r).map((i) => i.kind)).toEqual(['unknown'])
+    expect(c.heroes[0]!.loadouts[redVessel]).toEqual(first(handle))
+    const changed = edit(options, (c) => ({ ...c, relics: c.relics.map((r) => (r.foreign ? { ...r, effects: [7000001, 0, 0] } : r)) }))
+    await expect(changed).rejects.toMatchObject({ code: 'verify' })
+    const moved = edit(options, (c) => withHero(c, { loadouts: { ...c.heroes[0]!.loadouts, [redVessel]: [0, handle, 0, 0, 0, 0] } }))
+    await expect(moved).rejects.toMatchObject({ code: 'verify' })
+    expect((await edit({ ...options, presets: [] }, (c) => ({ ...c, relics: c.relics.filter((r) => !r.foreign) }))).relics).toHaveLength(SOME_RELICS.length)
+  })
+
   it('shows and keeps an effect it does not know', async () => {
     // 7031400 has a name among the game's texts, but in the Daybreak mod it is another effect.
     const relics = [{ id: 102, effects: [7000000, 7031400, 7040200] }]
@@ -48,7 +64,7 @@ describe('reading', () => {
     ['a flipped bit', fakeSave().map((x, i) => (i === 5000 ? x ^ 1 : x)), 'damaged'],
     ['a newer version of the game', fakeSave({ version: 0x135 }), 'unknown-version'],
     ['an unknown kind of item', fakeSave({ tamper: (b) => setU32(b, 0x14, 0xd0000001) }), 'unknown-version'],
-    ['a relic number this editor does not know', fakeSave({ relics: [{ id: 99, effects: [7000000] }] }), 'unknown-version'],
+    ['a relic without a number', fakeSave({ relics: [{ id: 0xffffff, effects: [7000000] }] }), 'damaged'],
     ['a preset with a relic that is gone', fakeSave({ presets: [{ hero: 0, vessel: redVessel, slots: [77], name: 'x' }] }), 'damaged'],
   ])('refuses %s', async (_, bytes, code) => {
     await expect(openSave(bytes)).rejects.toMatchObject({ name: 'SaveError', code })

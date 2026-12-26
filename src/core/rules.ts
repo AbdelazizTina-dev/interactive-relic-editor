@@ -64,6 +64,7 @@ export const canCarryCurse = (id: number) => !!id && inPool(id, DEEP_A)
 
 /** Every reason the game could not have made this relic. Empty when it could. */
 export function issues(r: RelicShape): Issue[] {
+  if (r.foreign) return [{ kind: 'unknown', slots: [], text: 'This relic is not in this editor’s data. It may come from a mod, so it stays exactly as it is.' }]
   if (ownIdFits(r)) return []
   if (RELIC_TYPES.get(r.itemId)?.kind === 'unique') {
     const real = UNIQUES.get(r.itemId)!
@@ -123,7 +124,7 @@ const count = (t: Triple) => t.filter(Boolean).length
  * color or depth was changed. Call it after every edit.
  */
 export function settle<T extends RelicShape>(r: T): T {
-  if (ownIdFits(r)) return r
+  if (r.foreign || ownIdFits(r)) return r
   const type = RELIC_TYPES.get(r.itemId)
   const kin = type && type.color === r.color && type.deep === r.deep ? type : null
   if (kin?.kind === 'unique') return r
@@ -165,7 +166,8 @@ export function duplicateUniques(relics: readonly Relic[]): Set<number> {
 }
 
 /** Why a relic cannot go in a vessel slot, or an empty string if it can. The website never allows a refused one. */
-export function slotRefusal(slotColor: SlotColor, index: number, r: Pick<Relic, 'deep' | 'color'>): string {
+export function slotRefusal(slotColor: SlotColor, index: number, r: Pick<Relic, 'deep' | 'color' | 'foreign'>): string {
+  if (r.foreign) return 'This relic is not in this editor’s data, so it is not known which slots take it.'
   if (index < 3 && r.deep) return 'Deep relics only go in the lower row.'
   if (index >= 3 && !r.deep) return 'The lower row only takes deep relics.'
   if (slotColor !== 4 && slotColor !== r.color) return `This slot takes ${COLORS[slotColor].toLowerCase()} relics.`

@@ -189,6 +189,52 @@ test.describe('with a save', () => {
     await expect(page.getByRole('heading', { name: 'Did the file arrive?' })).toBeVisible()
   })
 
+  for (const [own, other, label] of [['sl2', 'co2', 'Seamless Co-op'], ['co2', 'sl2', 'The game']] as const)
+    test(`a .${own} can be saved as a .${other}, and keeps its own kind otherwise`, async ({ page }) => {
+      const { bytes } = makeSave('made-up PC save', '--platform', 'pc')
+      const input = Buffer.from(bytes)
+      await page.addInitScript(() => delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker)
+      await page.goto('/')
+      await open(page, `NR0000.${own}`, input)
+      const save = async () => {
+        const file = page.waitForEvent('download')
+        await page.getByTestId('download-save').click()
+        const d = await file
+        return { name: d.suggestedFilename(), data: readFileSync(await d.path()) }
+      }
+      const bar = page.locator('#bar').getByRole('button', { name: /^Save/ })
+      await bar.click()
+      await expect(page.getByTestId('download-save')).toBeDisabled()
+      await expect(page.getByTestId('replaces')).toHaveCount(0)
+      // Without edits it is the same file under the other name.
+      await page.getByLabel(label).check()
+      await expect(page.getByTestId('replaces')).toContainText(`NR0000.${other}`)
+      const copy = await save()
+      expect(copy.name).toBe(`NR0000.${other}`)
+      expect(copy.data.equals(input)).toBe(true)
+      await expect(page.getByTestId('replaces')).toBeVisible()
+      // The pointer is on this button, and its text once turned white on white there.
+      await page.getByTestId('arrived').hover()
+      await expect(page.getByTestId('arrived')).toHaveCSS('color', 'rgb(18, 26, 54)')
+      const backup = page.waitForEvent('download')
+      await page.getByTestId('download-backup').click()
+      expect((await backup).suggestedFilename()).toMatch(new RegExp(`original.*\\.${own}$`))
+      await page.keyboard.press('Escape')
+      // The choice is not remembered, so the next save cannot end up as the wrong kind.
+      await page.locator('.money input').first().fill('777777')
+      await page.keyboard.press('Enter')
+      await bar.click()
+      expect((await save()).name).toBe(`NR0000.${own}`)
+      await expect(page.getByTestId('replaces')).toHaveCount(0)
+    })
+
+  test('a Daybreak save is refused with the reason', async ({ page }) => {
+    const { bytes } = makeSave('made-up PC save', '--platform', 'pc')
+    await page.goto('/')
+    await open(page, 'NR0000.db2', Buffer.from(bytes))
+    await expect(page.locator('#gatemsg')).toContainText('Daybreak')
+  })
+
   for (const [opened, handed] of [
     ['NR0000 (1).sl2', 'NR0000.sl2'],
     ['NR0000 - Copy.CO2', 'NR0000.co2'],
