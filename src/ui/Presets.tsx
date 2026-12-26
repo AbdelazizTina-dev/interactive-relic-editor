@@ -76,6 +76,7 @@ export function Presets() {
                     Overwrite
                   </button>
                 )}
+                <button onClick={() => set({ dialog: { kind: 'share', hero, vessel: p.vessel, slots: p.slots } })}>Share</button>
                 <button onClick={() => setRenaming(p.key)}>Rename</button>
                 <button onClick={() => deletePreset(p.key)}>Delete</button>
               </div>
@@ -85,7 +86,7 @@ export function Presets() {
       </ul>
       {!h.presets.length && <p className="dim">No presets for {HEROES[hero]} yet. Save the loadout above to switch back to it later.</p>}
       <div className="acts share">
-        <span className="dim">Share {HEROES[hero]}’s vessels and presets:</span>
+        <span className="dim">All of {HEROES[hero]}’s vessels and presets as a file:</span>
         <button onClick={() => download(`${HEROES[hero]!.toLowerCase()}-loadouts.json`, exportLoadouts(charOf(get()), hero), 'application/json')}>Export</button>
         <OpenText accept=".json,application/json" label="Import" onText={(text, file) => (text ? set({ dialog: { kind: 'loadouts', text, name: file } }) : say('That file is empty.'))} />
       </div>

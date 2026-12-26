@@ -1,6 +1,6 @@
 import { Component, useEffect } from 'react'
 import type { ReactNode } from 'react'
-import { back, clearSlot, closeFile, equipHeld, focusRelic, fromHash, keepUnsaved, openSlot, redo, toggleMid, turn, undo, unequip, unsaved, want } from './actions'
+import { back, clearSlot, closeFile, equipHeld, focusRelic, fromHash, keepUnsaved, offerBuild, openSlot, redo, takeLink, toggleMid, turn, undo, unequip, unsaved, want } from './actions'
 import { Goblet, Picture } from './art'
 import { Key } from './bits'
 import { Dialogs } from './Dialogs'
@@ -18,6 +18,10 @@ export function App() {
   useEffect(() => {
     document.body.dataset.screen = screen
   }, [screen])
+  const offer = use((s) => !!s.build && !!s.file && !s.dialog)
+  useEffect(() => {
+    if (offer) offerBuild()
+  }, [offer])
   useEffect(() => {
     const stop = listenForDrags()
     const stopKeeping = keepUnsaved()
@@ -193,7 +197,15 @@ function takePictures(list: FileList | undefined): boolean {
   }
   return true
 }
-const onPaste = (e: ClipboardEvent) => takePictures(e.clipboardData?.files) && e.preventDefault()
+/** A build link pasted anywhere opens here, beside the save that is already open. */
+function takePastedLink(text: string): boolean {
+  const { dialog } = get()
+  if (dialog && dialog.kind !== 'share' && dialog.kind !== 'build') return false
+  if (!takeLink(text)) return false
+  if (get().build) set({ dialog: null })
+  return true
+}
+const onPaste = (e: ClipboardEvent) => (takePictures(e.clipboardData?.files) || takePastedLink(e.clipboardData?.getData('text') ?? '')) && e.preventDefault()
 const onFileOver = (e: DragEvent) => e.dataTransfer?.types.includes('Files') && e.preventDefault()
 /** Left alone, the browser would leave the page and show the file. */
 function onFileDrop(e: DragEvent) {

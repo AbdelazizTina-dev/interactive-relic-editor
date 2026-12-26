@@ -9,6 +9,7 @@ import { compare, plural, relicOf, usesOf } from './loadouts'
 import { gameName, kindOf, KINDS } from './names'
 import type { Kind } from './names'
 import { ShotDialog } from './Shot'
+import { BuildDialog, ShareDialog } from './Share'
 import { set, use, useChar } from './store'
 
 export function Dialogs() {
@@ -18,6 +19,8 @@ export function Dialogs() {
   if (d.kind === 'new') return <NewDialog />
   if (d.kind === 'delete') return <DeleteDialog handles={d.handles} />
   if (d.kind === 'shot') return <ShotDialog files={d.files} />
+  if (d.kind === 'share') return <ShareDialog hero={d.hero} vessel={d.vessel} slots={d.slots} />
+  if (d.kind === 'build') return <BuildDialog build={d.build} />
   return <LoadoutsDialog text={d.text} />
 }
 

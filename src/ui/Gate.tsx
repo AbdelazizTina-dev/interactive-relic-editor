@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import type { Color, Relic } from '../core'
-import { openFile, openKept, openSample } from './actions'
+import { BAD_LINK, forgetLink, openFile, openKept, openSample } from './actions'
 import { Gem, Picture, VesselArt } from './art'
 import { allKept, forget } from './keep'
 import type { Kept } from './keep'
 import { plural } from './loadouts'
+import { BuildSheet } from './Share'
 import { set, use } from './store'
 
 const float = (handle: number, color: Color, n: number): Relic => ({
@@ -18,6 +19,8 @@ export function Gate() {
   const [over, setOver] = useState(false)
   const [busy, setBusy] = useState(false)
   const waiting = use((s) => s.waiting)
+  const build = use((s) => s.build)
+  const badLink = use((s) => s.badLink)
   const [kept, setKept] = useState<Kept[]>([])
   useEffect(() => {
     let here = true
@@ -39,7 +42,7 @@ export function Gate() {
   const open = (f: File | undefined) => (f ? run(() => openFile(f)) : undefined)
   return (
     <section
-      className="gate"
+      className={`gate${build ? ' linked' : ''}`}
       onDragOver={(e) => (e.preventDefault(), setOver(true))}
       onDragLeave={(e) => e.currentTarget.contains(e.relatedTarget as Node) || setOver(false)}
       onDrop={(e) => {
@@ -51,30 +54,53 @@ export function Gate() {
         void open(f)
       }}
     >
-      <div className="altar" aria-hidden="true">
-        <VesselArt name="Wylder's Chalice" />
-        {FLOATS.map((r, i) => (
-          <span key={i} className={`float f${i}`}>
-            <Gem r={r} />
-          </span>
-        ))}
-      </div>
-      <div className="intro">
-        <h1 tabIndex={-1}>Nightreign relic editor</h1>
-        <p>Open your save, pick a Nightfarer, and rework one relic or the whole loadout.</p>
-        <p className="promise" role="status">
-          <Picture />
-          {waiting.length ? (
-            <span>
-              {plural(waiting.length, 'screenshot')} ready. Open your save to build from {waiting.length > 1 ? 'them' : 'it'}.{' '}
-              <button className="link" onClick={() => set({ waiting: [] })}>
-                Remove
-              </button>
+      {build && <h1 tabIndex={-1}>Someone shared this build with you</h1>}
+      {build ? (
+        <BuildSheet build={build} />
+      ) : (
+        <div className="altar" aria-hidden="true">
+          <VesselArt name="Wylder's Chalice" />
+          {FLOATS.map((r, i) => (
+            <span key={i} className={`float f${i}`}>
+              <Gem r={r} />
             </span>
-          ) : (
-            <span>Seen a build you like? Copy it from a screenshot.</span>
-          )}
-        </p>
+          ))}
+        </div>
+      )}
+      <div className="intro">
+        {!build && <h1 tabIndex={-1}>Nightreign relic editor</h1>}
+        {build ? (
+          <>
+            <p>Open your save to put it on. You can use the closest relics you own, or have the editor add these.</p>
+            <p>
+              <button className="link" onClick={forgetLink}>
+                Leave the build and just open the editor
+              </button>
+            </p>
+          </>
+        ) : (
+          <p>Open your save, pick a Nightfarer, and rework one relic or the whole loadout.</p>
+        )}
+        {badLink && (
+          <p className="problem" role="alert">
+            {BAD_LINK}
+          </p>
+        )}
+        {(!build || waiting.length > 0) && (
+          <p className="promise" role="status">
+            <Picture />
+            {waiting.length ? (
+              <span>
+                {plural(waiting.length, 'screenshot')} ready. Open your save to build from {waiting.length > 1 ? 'them' : 'it'}.{' '}
+                <button className="link" onClick={() => set({ waiting: [] })}>
+                  Remove
+                </button>
+              </span>
+            ) : (
+              <span>Seen a build you like? Copy it from a screenshot.</span>
+            )}
+          </p>
+        )}
         {kept.length > 0 && (
           <div className="kept">
             <h2>Continue where you left off</h2>

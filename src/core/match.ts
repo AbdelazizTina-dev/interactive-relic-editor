@@ -492,6 +492,14 @@ function uniqueLike(t: Target) {
 
 const rolledRelic = (t: Target, color: Color, handle: number): Relic => settle(sorted({ handle, itemId: 0, color, deep: t.deep, effects: t.effects, curses: t.curses, favorite: false }))
 
+/** A relic with exactly these effects: a rolled one if there can be one, else the one of a kind that has them. */
+export function relicLike(r: Pick<Relic, 'color' | 'deep' | 'effects' | 'curses'>, handle: number): Relic {
+  const t: Target = { ...r, unread: 0 }
+  const rolled = rolledRelic(t, r.color, handle)
+  const unique = issues(rolled).length ? uniqueLike(t) : undefined
+  return unique ? { handle, itemId: unique.itemId, color: unique.color, deep: unique.deep, effects: unique.effects, curses: unique.curses, favorite: false } : rolled
+}
+
 /**
  * The build in the picture. Uses relics the player owns where they are the same, and makes the others
  * in the colors the vessel takes. Null if the hero has no vessel or the build is empty.

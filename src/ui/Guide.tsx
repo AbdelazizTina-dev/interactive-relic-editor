@@ -63,7 +63,7 @@ const GAP = 14
 export function Guide() {
   const step = use((s) => s.guide)
   const dialog = use((s) => s.dialog)
-  const ready = use((s) => s.screen !== 'gate' && !s.relic && !s.waiting.length)
+  const ready = use((s) => s.screen !== 'gate' && !s.relic && !s.waiting.length && !s.linked)
   useEffect(() => {
     // Whoever found the way alone needs no guide.
     if (dialog?.kind === 'shot' && get().guide === null) remember()

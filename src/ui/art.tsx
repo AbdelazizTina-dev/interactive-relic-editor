@@ -63,6 +63,13 @@ export const Picture = () => (
   </svg>
 )
 
+/** Two links of a chain: a build as a link. */
+export const Chain = () => (
+  <svg className="picture" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.6 1.6M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.6-1.6" />
+  </svg>
+)
+
 /* ---------- slots and vessels ---------- */
 /** The light a slot gives off: a low, ragged fire in the slot's color. Color 4 takes any relic. */
 const poolPicture = (c: number) =>

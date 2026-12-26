@@ -236,3 +236,12 @@ dialog h3{margin-top:18px}dialog>p{margin:10px 0}.deed{display:grid;gap:12px;mar
 .bubble .count{margin:0;padding:0}.snap div{grid-template-columns:48px 1fr}.snap .gem{width:48px;height:48px}.gate .promise{max-width:none}
 body:has(.guide) .shot{margin-top:max(12px,6dvh)}
 @media(min-width:900px) and (max-width:1250px){.six .nest{width:32px;height:auto}.people li button{gap:12px}}
+
+/* a build as a link */
+.over,.under{gap:calc(var(--u)*34)}.over{display:flex}[data-do=share]{color:var(--moon)}
+.sheet h2{display:flex;align-items:center;gap:12px;padding-bottom:10px;background:var(--rule) 0 100%/100% 1px no-repeat}.sheet h2 .crest{width:40px}.sheet small{display:block;font-size:var(--t4);color:var(--mute);margin-top:3px}
+.groups{display:grid;grid-template-columns:1fr 1fr;gap:0 32px;padding:6px 0}.sheet ol{list-style:none;margin:0;padding:0}.groups ol:only-child{grid-column:1/-1}.sheet ol>li{display:grid;grid-template-columns:72px minmax(0,1fr);gap:14px;align-items:start;padding:10px 0}.sheet .nest{position:absolute;inset:-3%;width:auto}.sheet .mark{position:absolute;right:4px;top:4px}
+.sheet .line{display:flex;gap:8px;align-items:flex-start;line-height:1.3;padding:3px 0}.sheet .badge{width:22px;height:22px}.sheet em{display:block;font-style:normal;color:var(--curse)}
+.sharing .sheet{margin:16px 0}.linkline{display:flex;gap:14px;margin:12px 0}.linkline input{flex:1;min-height:46px;padding:0 12px;font:inherit;color:var(--ink);background:linear-gradient(90deg,#8fa2dc,#8fa2dc66) 0 100%/100% 1px no-repeat,#161b2f99;border:0;border-radius:0;text-overflow:ellipsis}.linkline .go{min-width:130px;text-align:center}
+.gate.linked{align-items:start;row-gap:28px}.linked>h1{grid-column:1/-1;font-size:clamp(32px,3.6vw,48px)}.linked>footer{margin-top:0}
+@media(max-width:760px){.groups{grid-template-columns:1fr}.linkline{flex-wrap:wrap}.linkline input{flex:1 1 100%}.linkline .go{flex:1}}

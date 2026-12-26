@@ -6,6 +6,8 @@ export { HEROES, EFFECTS, PICKABLE_EFFECTS, VESSELS, COLORS, UNIQUE_RELICS } fro
 export { canCarryCurse, duplicateUniques, iconOf, issues, isUniqueRelic, presetRefusal, relicName, settle, slotRefusal, sorted } from './rules'
 export { openSave } from './save'
 export { exportLoadouts, exportRelics, missingRelics, parseLoadouts, parseRelics } from './transfer'
+export { packBuild, unpackBuild, wantedFrom } from './share'
+export type { SharedBuild } from './share'
 export { closestBuild, exactBuild, heroOf, resolveRelic } from './match'
 export type { ClosestBuild, ExactBuild, ExactSlot, Outcome, Reading, Target, WantedBuild, WantedLine, WantedPlace, WantedRelic } from './match'
 
