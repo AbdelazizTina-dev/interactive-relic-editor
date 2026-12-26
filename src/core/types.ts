@@ -27,6 +27,11 @@ export interface Relic {
   effects: Triple
   curses: Triple
   favorite: boolean
+  /**
+   * Set if the game tables do not have this relic, for example because a mod added it. It can only be
+   * kept where it is, unequipped, marked as a favorite or deleted. Its color and depth are read off the slots it is in, or guessed.
+   */
+  foreign?: true
 }
 
 export interface Preset {
@@ -154,7 +159,7 @@ export interface Issue {
 }
 
 /** What the rules need to know about a relic. */
-export type RelicShape = Pick<Relic, 'itemId' | 'color' | 'deep' | 'effects' | 'curses'>
+export type RelicShape = Pick<Relic, 'itemId' | 'color' | 'deep' | 'effects' | 'curses' | 'foreign'>
 
 /** A hero's loadouts as a shareable file, compatible with the original editor's JSON. */
 export interface LoadoutFile {

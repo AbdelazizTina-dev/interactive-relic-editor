@@ -6,7 +6,7 @@ import type { Layout } from './layout'
 import { verify } from './verify'
 import { presetRefusal, slotRefusal, sorted } from './rules'
 import { SaveError } from './types'
-import type { Character, Hero, Relic, Slots, Triple } from './types'
+import type { Character, Hero, Relic, SlotColor, Slots, Triple } from './types'
 
 /** The game will not start an expedition with more relics than this. Reported by players, not found in the files. */
 export const MAX_RELICS = 1950
@@ -23,6 +23,23 @@ const triple = (b: Uint8Array, at: number): Triple =>
     return id === EMPTY_EFFECT ? 0 : id
   }) as Triple
 
+const NO_ITEM = 0xffffff
+
+/** Color and depth of a relic that is not in the tables, as far as the slots it is in tell. */
+function likeness(b: Uint8Array, l: Layout, handle: number): Pick<Relic, 'color' | 'deep'> {
+  const places = [...l.vessels.map((v) => ({ id: v.id, at: v.slotsAt })), ...l.presets.map((p) => ({ id: u32(b, p.at + PRESET.vessel), at: p.at + PRESET.slots }))]
+  let deep = false
+  let color: SlotColor = 4
+  for (const { id, at } of places) {
+    const i = readSlots(b, at).indexOf(handle)
+    if (i < 0) continue
+    deep = i > 2
+    const taken = VESSELS.get(id)?.slots[i] ?? 4
+    if (taken !== 4) color = taken
+  }
+  return { deep, color: color === 4 ? 0 : color }
+}
+
 export function readCharacter(b: Uint8Array, slot: number): Character {
   const l = parse(b)
   checkLoadouts(b, l)
@@ -31,12 +48,13 @@ export function readCharacter(b: Uint8Array, slot: number): Character {
   const relics = [...l.relics].map(([handle, { state, entry }]) => {
     const itemId = u32(b, state.at + RELIC.id) & 0xffffff
     const type = RELIC_TYPES.get(itemId)
-    if (!type) throw new SaveError('unknown-version', `This character owns a relic this editor does not know (number ${itemId}). The save may come from a different version of the game.`)
+    if (!itemId || itemId === NO_ITEM) throw new SaveError('damaged', "This character's data does not add up: a relic has no number.")
     const effects = triple(b, state.at + RELIC.effects)
     const curses = triple(b, state.at + RELIC.curses)
     for (const id of effects) noteUnknownEffect(id, false)
     for (const id of curses) noteUnknownEffect(id, true)
-    const relic: Relic = { handle, itemId, color: type.color, deep: type.deep, effects, curses, favorite: b[entry.at + ENTRY.favorite] !== 0 }
+    const facts = type ? { color: type.color, deep: type.deep } : { ...likeness(b, l, handle), foreign: true as const }
+    const relic: Relic = { handle, itemId, ...facts, effects, curses, favorite: b[entry.at + ENTRY.favorite] !== 0 }
     return { relic, acquired: u32(b, entry.at + ENTRY.acquired) }
   })
   relics.sort((x, y) => y.acquired - x.acquired)
@@ -103,6 +121,9 @@ function check(base: Character, edited: Character, relics: Relic[]) {
   const presets = edited.heroes.reduce((n, h) => n + h.presets.length, 0)
   if (presets > PRESET_COUNT) throw new SaveError('full', `The game stores ${PRESET_COUNT} presets, and this would make ${presets}.`)
 
+  const places = (c: Character) => c.heroes.flatMap((h) => [...Object.entries(h.loadouts).map(([id, slots]) => ({ vessel: +id, slots })), ...h.presets])
+  /** Moving a loadout into a preset, or back, leaves every relic in a slot that is known to take it. */
+  const alreadyThere = (vessel: number, i: number, handle: number) => places(base).some((p) => p.vessel === vessel && p.slots[i] === handle)
   const checkSlots = (vessel: number, slots: Slots, old: Slots | null) => {
     const colors = VESSELS.get(vessel)!.slots
     if (slots.length !== 6) throw refuse('A vessel has six slots.')
@@ -112,7 +133,7 @@ function check(base: Character, edited: Character, relics: Relic[]) {
       if (!r) throw refuse('A deleted relic is still in a loadout or a preset.')
       const was = before.get(handle)
       if (old?.[i] === handle && was?.color === r.color) return
-      const why = slotRefusal(colors[i]!, i, r)
+      const why = r.foreign && alreadyThere(vessel, i, handle) ? '' : slotRefusal(colors[i]!, i, r)
       if (why) throw refuse(why)
       if (slots.indexOf(handle) !== i) throw refuse('One relic cannot be in two slots of a vessel.')
     })

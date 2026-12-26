@@ -111,7 +111,7 @@ export function Gate() {
           />
           <b>{busy ? 'Opening your save…' : 'Drop your save file here'}</b>
           <span>
-            or click to choose <code>NR0000.sl2</code>
+            or click to choose <code>NR0000.sl2</code>, or <code>NR0000.co2</code> for Seamless Co-op
           </span>
         </label>
         <p id="gatemsg" role="alert">
