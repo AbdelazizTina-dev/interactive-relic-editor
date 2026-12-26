@@ -1,5 +1,5 @@
 /* Everything a click, a key or a drop can do. Each action makes a changed copy of the character. */
-import { COLORS, HEROES, MAX_PRESETS, MAX_PRESET_NAME, MAX_RELICS, missingRelics, openSave, presetRefusal, relicName, SaveError, settle } from '../core'
+import { COLORS, HEROES, MAX_PRESETS, MAX_PRESET_NAME, MAX_RELICS, missingRelics, openSave, presetRefusal, relicName, SaveError, settle, unpackBuild } from '../core'
 import type { Character, Color, Hero, Preset, Relic, Slots, UniqueRelic } from '../core'
 import { preloadArt } from './art'
 import { isCurse, nameOf, nextGap, withEffect } from './effects'
@@ -180,21 +180,66 @@ export const turn = (d: number) => {
   go('loadout', { hero: (h + d + HEROES.length) % HEROES.length, mid })
 }
 let quietHash = false
+const hashName = (s = get()) => ({ gate: '', characters: 'characters', loadout: HEROES[s.hero]!.toLowerCase() + (s.relic ? `-relic-${s.relic}` : '') })[s.screen]
 function setHash() {
-  const s = get()
-  const name = { gate: '', characters: 'characters', loadout: HEROES[s.hero]!.toLowerCase() + (s.relic ? `-relic-${s.relic}` : '') }[s.screen]
+  const name = hashName()
   if (location.hash.slice(1) === name) return
   quietHash = true
   location.hash = name
 }
 export function fromHash() {
   if (quietHash) return void (quietHash = false)
+  if (takeLink(location.hash)) {
+    // Without a save the link stays in the address, so that a reload shows the build again.
+    if (get().file) dropLink()
+    return
+  }
   if (!get().file) return setHash()
   const m = /^(\w+)(?:-relic-(-?\d+))?$/.exec(location.hash.slice(1))
   const h = HEROES.findIndex((x) => x.toLowerCase() === m?.[1])
   if (h >= 0) go('loadout', { hero: h, relic: m![2] && relicOf(char(), +m![2]) ? +m![2] : 0 })
   else go('characters')
 }
+/** Puts the address of the current screen in place of a link, so that Back does not lead to it again. */
+function dropLink() {
+  try {
+    history.replaceState(null, '', `#${hashName()}`)
+  } catch {
+    // Not allowed in some viewers. The link then stays in the address.
+  }
+}
+
+/* ---------- builds shared by link ---------- */
+export const BAD_LINK = 'This build link is incomplete, or was made with a newer version of this editor. Ask for it again, and copy all of it.'
+/** The address that shows a build to whoever opens it. Browsers never send the part after # to a server. */
+export function linkTo(code: string): string {
+  const u = new URL(location.href)
+  u.search = ''
+  u.hash = `build=${code}`
+  return u.href
+}
+/** Whether links to this page work for others: not when it is a file on this computer. */
+export const linksTravel = () => /^https?:$/.test(location.protocol)
+/** Takes the build out of a text with a link in it. False if there is none. */
+export function takeLink(text: string): boolean {
+  const code = /#build=([^\s&#]*)/.exec(text)?.[1]
+  if (code === undefined) return false
+  // What a sentence or a chat puts right behind a link is not part of it.
+  const build = unpackBuild(/^[\w-]*/.exec(code)![0])
+  set({ build, badLink: !build, linked: true })
+  if (!build && get().file) say(BAD_LINK)
+  return true
+}
+export function forgetLink() {
+  set({ build: null, badLink: false, linked: false })
+  dropLink()
+}
+/** Shows a waiting build as soon as there is a save to put it in and no other window in the way. */
+export function offerBuild() {
+  const { build, file, dialog } = get()
+  if (build && file && !dialog) set({ dialog: { kind: 'build', build }, build: null, guide: null })
+}
+
 export function back() {
   const s = get()
   if (s.dialog) set({ dialog: null })

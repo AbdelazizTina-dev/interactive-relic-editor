@@ -49,6 +49,8 @@ Motion never blocks input: flying copies ignore the pointer and a new action can
 - Dropping anywhere on the relic lands in the nearest slot. No precise aim needed.
 - Illegal effect combinations are allowed. The warning says which slots and why, and follows the relic to every screen.
 - Wrong colour or depth for a vessel slot is refused, as in the original editor.
+- "Share build" beside the vessel, and "Share" on a preset, make a link. The build lies in the part after #, which browsers never send anywhere, and holds nothing else of the save. A link shows the build before a save is open, then offers the same two ways to put it on as a screenshot. Pasted anywhere, it works beside an open save.
+- A visitor who came by link does not get the first-visit guide on that visit.
 - Every change can be undone.
 
 ## Against the "blocky, toy-like" look (Aziz, round 3)

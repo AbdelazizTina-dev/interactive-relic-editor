@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { canCarryCurse, closestBuild, COLORS, EFFECTS, exactBuild, HEROES, isUniqueRelic, PICKABLE_EFFECTS, relicName, VESSELS } from '../core'
-import type { Color, HeroIndex, Outcome, Slots, WantedBuild } from '../core'
+import { canCarryCurse, COLORS, EFFECTS, HEROES, PICKABLE_EFFECTS, relicName } from '../core'
+import type { Color, HeroIndex, WantedBuild } from '../core'
 import { combine, nothing, swapPages } from '../shot/parse'
 import type { Line, Read, ShotRelic } from '../shot/parse'
 import { exampleCuts, EXAMPLE } from './example'
 import { showsExample, startGuide } from './Guide'
-import { wearPlan } from './actions'
 import { Broken } from './art'
 import { Modal } from './bits'
 import { nameOf } from './effects'
 import { plural } from './loadouts'
-import { use, useChar } from './store'
+import { Offers } from './Offers'
+import { use } from './store'
 
 const byName = new Map(PICKABLE_EFFECTS.map((f) => [f.name.toLowerCase(), f]))
 const NAMES = [...new Set(PICKABLE_EFFECTS.filter((f) => !f.curse).map((f) => f.name))].sort()
@@ -57,41 +57,8 @@ const asWanted = (relics: ShotRelic[]): WantedBuild => ({
   }),
 })
 
-function Offer({ plan, hero, title, children, go, onGo }: { plan: { vessel: number; slots: Slots; outcomes: Outcome[] } | null; hero: HeroIndex; title: string; children: React.ReactNode; go: string; onGo: () => void }) {
-  const now = useChar().heroes[hero]!
-  const full = plan?.outcomes.filter((x) => x.result === 'full').length ?? 0
-  const lost = plan ? (now.loadouts[plan.vessel] ?? []).filter((h) => h && !plan.slots.includes(h)).length : 0
-  return (
-    <section>
-      <h3>{title}</h3>
-      <p>
-        {plan && full ? (
-          <>
-            <b>
-              {full} of {plan.outcomes.length}
-            </b>{' '}
-            effects, in {VESSELS.get(plan.vessel)?.name}
-          </>
-        ) : (
-          'None of these effects can be equipped this way.'
-        )}
-      </p>
-      {children}
-      {lost > 0 && (
-        <p className="fine">
-          Replaces the {plural(lost, 'relic')} now in {VESSELS.get(plan!.vessel)?.name}. They stay in your collection.
-        </p>
-      )}
-      <button className="go" disabled={!plan?.outcomes.some((x) => x.result !== 'missing')} onClick={onGo}>
-        {go}
-      </button>
-    </section>
-  )
-}
-
 /** Copies a build from pictures of the game. */
 export function ShotDialog({ files }: { files: File[] }) {
-  const c = useChar()
   const [hero, setHero] = useState<HeroIndex | null>(null)
   const [relics, setRelics] = useState<ShotRelic[]>([])
   const [cuts, setCuts] = useState<ReadonlyMap<Line, string>>(new Map())
@@ -155,8 +122,7 @@ export function ShotDialog({ files }: { files: File[] }) {
 
   const some = relics.some((r) => r.effects.some((e) => e.id))
   const ready = hero !== null && some && !busy
-  const mine = useMemo(() => (ready ? closestBuild(c, asWanted(relics), hero) : null), [c, hero, relics, ready])
-  const full = useMemo(() => (ready ? exactBuild(c, asWanted(relics), hero) : null), [c, hero, relics, ready])
+  const build = useMemo(() => asWanted(relics), [relics])
   const tagged = HEROES.filter((h) => relics.some((r) => r.effects.some((e) => nameOf(e.id).startsWith(`[${h}]`))))
   const unseen = relics.filter((r) => r.effects.every((e) => !e.id)).map((r) => r.slot + 1)
   const doubts = relics.flatMap((r) => [...r.effects, ...r.curses]).filter((x) => !x.sure).length
@@ -172,10 +138,6 @@ export function ShotDialog({ files }: { files: File[] }) {
         return next
       }),
     )
-  const missing = mine?.outcomes.filter((x) => x.result !== 'full') ?? []
-  const earned = full?.made.filter((r) => isUniqueRelic(r)) ?? []
-  const bare = full?.places.flatMap((p) => p.needsCurse) ?? []
-  const unread = full?.places.reduce((n, p) => n + p.unread, 0) ?? 0
 
   return (
     <Modal title="Copy a build from a screenshot" className="shot">
@@ -283,45 +245,7 @@ export function ShotDialog({ files }: { files: File[] }) {
             ))}
           </fieldset>
           {tagged.length > 0 && <p className="fine">It has effects that only work for {tagged.join(' and ')}.</p>}
-          {ready && (
-            <div className="offers">
-              <Offer hero={hero} plan={mine} title="From what you have" go="Use my relics" onGo={() => mine && wearPlan(hero, mine)}>
-                <p className="fine">Changes no relic and adds none. You can equip the same ones in the game without this editor.</p>
-                {missing.length > 0 && (
-                  <details>
-                    <summary>{plural(missing.length, 'effect')} missing or weaker</summary>
-                    <ul>
-                      {missing.map((x, i) => (
-                        <li key={i}>
-                          {nameOf(x.id)}
-                          {x.result === 'weaker' && x.got && <span className="dim"> (you have {nameOf(x.got)})</span>}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
-                {!!mine?.extraCurses.length && (
-                  <details>
-                    <summary>{plural(mine.extraCurses.length, 'curse')} the picture does not have</summary>
-                    <ul>
-                      {mine.extraCurses.map((x, i) => (
-                        <li key={i}>
-                          {nameOf(x.id)} <span className="dim">(slot {x.slot + 1})</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
-              </Offer>
-              <Offer hero={hero} plan={full} title="In full, with the editor" go={full?.made.length ? `Add ${plural(full.made.length, 'relic')} and build` : 'Build it'} onGo={() => full && wearPlan(hero, full)}>
-                <p className="fine">{full?.made.length ? 'Uses your own relics where they are the same and adds the others. Added relics carry a ban risk online.' : full ? 'You own every one of these relics.' : ''}</p>
-                {unread > 0 && <p className="problem">{plural(unread, 'line')} could not be read and will be left out.</p>}
-                {bare.length > 0 && <p className="problem">{bare.map(nameOf).join(', ')} always comes with a curse. Choose the curse above, or the relic will not be legal.</p>}
-                {earned.length > 0 && <p className="problem">{earned.map((r) => relicName(r)).join(', ')} can only be earned once in the game, and you do not have {earned.length > 1 ? 'them' : 'it'}.</p>}
-                {!!full?.unplaced.length && <p className="problem">None of your vessels takes the relic of slot {full.unplaced.map((s) => s + 1).join(' and ')}.</p>}
-              </Offer>
-            </div>
-          )}
+          {ready && <Offers build={build} hero={hero} />}
         </>
       )}
     </Modal>

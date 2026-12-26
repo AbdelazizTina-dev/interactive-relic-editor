@@ -4,6 +4,8 @@ A website for reworking relics and loadouts in an Elden Ring Nightreign save, la
 
 Everything runs in the browser. There is no server, and a save never leaves the player's computer. The published site even forbids the browser to send data anywhere (`connect-src 'none'` in [`public/_headers`](public/_headers)). Your edits, with the save they belong to, stay in the browser's own storage on your computer, so a closed tab or a crash does not cost your edits; "Throw away" on the first screen removes them.
 
+**Builds can be shared as links.** The link itself holds the build (Nightfarer, vessel, and each relic's color, effects and curses) and nothing else of the save. It lies behind the `#`, a part of the address that browsers do not send to any server. The format is in [`src/core/share.ts`](src/core/share.ts): links already posted have to keep working, so extend it only under a new version number.
+
 **Unofficial fan project.** Not affiliated with FromSoftware or Bandai Namco. No game artwork is included.
 
 ## Before you edit a save

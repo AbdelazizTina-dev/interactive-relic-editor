@@ -1,7 +1,7 @@
 import { EFFECTS, HEROES, relicName, VESSELS } from '../core'
 import type { Relic } from '../core'
 import { editLine, focusRelic, go, toggleMid, turn, switchVessel, want } from './actions'
-import { Broken, Crest, frame, Goblet, Pool, VesselArt } from './art'
+import { Broken, Chain, Crest, frame, Goblet, Pool, VesselArt } from './art'
 import { Detail, FxBadge, Key, Nest } from './bits'
 import { faults, isBad, nameOf, wordsOf, worksFor } from './effects'
 import { Focus } from './Focus'
@@ -62,6 +62,7 @@ function Stage() {
       {rows ? (
         <div className="over">
           <VesselButton />
+          <ShareButton />
         </div>
       ) : (
         <>
@@ -79,6 +80,7 @@ function Stage() {
           </ul>
           <div className="under">
             <VesselButton />
+            <ShareButton />
           </div>
         </>
       )}
@@ -161,6 +163,19 @@ function VesselButton() {
       <Key>↓</Key>
       <Goblet />
       <span>{vesselOf(c.heroes[hero]!).name}</span>
+    </button>
+  )
+}
+
+function ShareButton() {
+  const c = useChar()
+  const hero = use((s) => s.hero)
+  const h = c.heroes[hero]!
+  const slots = slotsOf(h)
+  return (
+    <button data-do="share" disabled={!slots.some(Boolean)} title="Make a link that shows this build" onClick={() => set({ dialog: { kind: 'share', hero, vessel: vesselOf(h).id, slots } })}>
+      <Chain />
+      Share build
     </button>
   )
 }
