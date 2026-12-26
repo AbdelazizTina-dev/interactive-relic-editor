@@ -48,7 +48,7 @@ export function openContainer(file: Uint8Array): Container {
   if (startsWith(file, PS_MAGIC)) return openPs(file)
   if (file.length === PS_SIZE)
     throw new SaveError('encrypted-ps', 'This looks like a PlayStation save that is still encrypted. Decrypt it with Save Wizard or a similar tool first, then open the decrypted memory.dat.')
-  throw new SaveError('not-a-save', 'This is not a Nightreign save. On PC the file is called NR0000.sl2, on PlayStation it is a decrypted memory.dat.')
+  throw new SaveError('not-a-save', 'This is not a Nightreign save. On PC the file is called NR0000.sl2 or, with Seamless Co-op, NR0000.co2. On PlayStation it is a decrypted memory.dat.')
 }
 
 const FACE = Uint8Array.of(0x27, 0, 0, 0x46, 0x41, 0x43, 0x45)

@@ -12,7 +12,7 @@ Everything runs in the browser. There is no server, and a save never leaves the 
 - **Keep the untouched backup** the website gives you. If anything looks wrong in the game, put it back.
 - Close the game before you replace the save. On PC, Steam Cloud may offer the old one again: choose the local file.
 - Where saves are:
-  - PC: `%APPDATA%\Nightreign\<your Steam ID>\NR0000.sl2`, or `NR0000.co2` for Seamless Co-op.
+  - PC: `%APPDATA%\Nightreign\<your Steam ID>\NR0000.sl2`, or `NR0000.co2` for Seamless Co-op. Both work, and one can be saved as the other. Saves of the Daybreak mod (`.db2`) are not supported.
   - PlayStation: the PS4 version's save only, decrypted first with a separate tool (`memory.dat`), and encrypted again afterwards.
 
 ## Run it

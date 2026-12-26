@@ -8,6 +8,7 @@ playwright-report
 *.sl2
 *.sl2.*
 *.co2
+*.db2
 memory.dat
 *.log
 .DS_Store

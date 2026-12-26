@@ -13,7 +13,7 @@ describe('the repository', () => {
   it('holds no saves', () => {
     const bad = files.filter((f) => {
       const start = readFileSync(join(root, f)).subarray(0, 4)
-      return /\.(sl2|co2)(\.|$)|memory\.dat|\.sav$/i.test(f) || start.equals(Buffer.from('BND4')) || start.equals(Buffer.from([0x4b, 1, 0x34, 0x1b])) || statSync(join(root, f)).size > 5_000_000
+      return /\.(sl2|co2|db2)(\.|$)|memory\.dat|\.sav$/i.test(f) || start.equals(Buffer.from('BND4')) || start.equals(Buffer.from([0x4b, 1, 0x34, 0x1b])) || statSync(join(root, f)).size > 5_000_000
     })
     expect(bad).toEqual([])
   })
