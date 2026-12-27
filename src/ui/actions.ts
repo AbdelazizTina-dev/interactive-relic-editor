@@ -102,6 +102,10 @@ async function openBytes(name: string, bytes: Uint8Array, kept?: Kept): Promise<
     set({ file: { id: `${Date.now()}-${Math.random()}`, name, bytes, save, characters: read.map((c) => ({ slot: c.slot, name: c.name })) }, docs, char: kept?.now[0]?.slot ?? read[0]!.slot, safe: false })
     go('characters')
     if (problems.length) say(`One character could not be read and stays as it is. ${problems[0]}`)
+    else {
+      const lost = save.characters.reduce((n, c) => n + c.unseen, 0)
+      if (lost) say(`${plural(lost, 'relic')} in this save ${lost === 1 ? 'does' : 'do'} nothing in the game. Save the file to repair that.`)
+    }
     return ''
   } catch (e) {
     return messageOf(e)

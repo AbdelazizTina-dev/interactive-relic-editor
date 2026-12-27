@@ -4,6 +4,7 @@ import { EFFECTS, PICKABLE_EFFECTS, VESSELS, openSave, settle, sorted } from '..
 import type { Character, Color, Preset, Relic, Slots, Triple } from '../../src/core'
 import { parse } from '../../src/core/layout'
 import { openContainer } from '../../src/core/container'
+import { ownBytes } from './own'
 import { random, runOriginal, scratchFile, testSaves, toFile, type Op } from './saves'
 
 type Rng = ReturnType<typeof random>
@@ -130,6 +131,7 @@ describe.each(testSaves())('$label', (save) => {
     /* Not compared here: which preset counts as current, where the original leaves stale numbers behind, and the time of new presets. */
     const skip = new Set(layout.heroes.map((h) => h.presetAt))
     for (const p of layout.presets) for (let k = 0; k < 8; k++) skip.add(p.at + 72 + k)
+    for (const at of ownBytes(data)) skip.add(at)
     const wrong: number[] = []
     for (let i = 0; i < data.length - 28; i++) if (data[i] !== expected[i] && !skip.has(i)) wrong.push(i)
     expect(wrong.length, `first at ${wrong[0]}, presets from ${layout.presetsAt}, relic area to ${layout.statesEnd}, entries from ${layout.entriesAt}`).toBe(0)

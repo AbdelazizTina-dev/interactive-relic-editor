@@ -2,7 +2,9 @@
 import { describe, expect, it } from 'vitest'
 import { EFFECTS, HEROES, VESSELS, issues, openSave, settle, sorted } from '../../src/core'
 import type { Character, Relic, Slots, Triple } from '../../src/core'
+import { openContainer } from '../../src/core/container'
 import { checksumOK, decrypt, isPC } from './container'
+import { ownBytes } from './own'
 import { fromFile, makeSave, random, runOriginal, testSaves, toFile, type Op, type OracleState, type TestSave } from './saves'
 
 const saves = testSaves()
@@ -37,8 +39,13 @@ function same(save: TestSave, a: unknown, b: unknown, what: string) {
 const byName = (x: ReturnType<typeof ours>) => ({ ...x, presets: x.presets.map((ps) => [...ps].sort((a, b) => a.name.localeCompare(b.name))) })
 
 /** Where two saves differ once decrypted. */
-function differences(a: Uint8Array, b: Uint8Array) {
+function differences(a: Uint8Array, b: Uint8Array, character = -1) {
   const [x, y] = [decrypt(a), decrypt(b)]
+  if (character >= 0) {
+    // PS4 saves lack the 4 size bytes in front.
+    const missing = isPC(a) ? 0 : 4
+    for (const at of ownBytes(openContainer(a).character(character))) y[character]![at - missing] = x[character]![at - missing]!
+  }
   return x.flatMap((s, i) => {
     let from = -1, to = -1
     for (let k = 0; k < s.length - (isPC(a) ? 28 : 0); k++) if (s[k] !== y[i]![k]) { if (from < 0) from = k; to = k } // prettier-ignore
@@ -130,7 +137,7 @@ describe.each(saves)('$label', (save) => {
     const out = await file.write([next])
     const reference = runOriginal(save.path, slot, ops)
     expect(reference.ops.map((o) => o.error ?? 'ok')).toEqual(ops.map(() => 'ok'))
-    expect(differences(out, reference.bytes)).toEqual([])
+    expect(differences(out, reference.bytes, slot)).toEqual([])
     if (isPC(out)) expect(decrypt(out).every(checksumOK)).toBe(true)
   }, 60_000)
 

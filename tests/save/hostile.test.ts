@@ -33,7 +33,9 @@ async function survives(bytes: Uint8Array) {
   })
   try {
     const out = await save.write(characters)
-    expect(Buffer.compare(out, before), 'an unedited save came back different').toBe(0)
+    // Relics that the game does not find are mended without asking, so only those saves may change.
+    if (save.characters.some((c) => c.unseen)) expect((await openSave(out)).characters.every((c) => !c.unseen)).toBe(true)
+    else expect(Buffer.compare(out, before), 'an unedited save came back different').toBe(0)
   } catch (e) {
     expect(e, String((e as Error).stack)).toBeInstanceOf(SaveError)
     problems.push((e as SaveError).code)

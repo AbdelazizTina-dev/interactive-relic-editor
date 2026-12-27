@@ -68,6 +68,8 @@ export interface Character {
 export interface CharacterInfo {
   slot: number
   name: string
+  /** Relics the game does not find, left behind by an earlier version of this editor. Writing the file mends them. */
+  unseen: number
 }
 
 export interface SaveFile {
@@ -78,7 +80,7 @@ export interface SaveFile {
   /** Throws a SaveError if this one character cannot be read. */
   read(slot: number): Character
   /**
-   * The whole save file with these edited characters in it. Never changes the bytes that were opened,
+   * The whole save file with these edited characters in it, and with unseen relics mended in all of them. Never changes the bytes that were opened,
    * so it can be called again. The result has been read back and compared before it is returned.
    */
   write(edited: Character[], options?: { steamId?: string }): Promise<Uint8Array>

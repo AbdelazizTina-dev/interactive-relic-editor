@@ -2,13 +2,15 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { createServer } from 'vite'
+import { decrypt, replaceSection } from '../save/container'
 import { hasOriginal, makeSave } from '../save/saves'
 
 /** The save engine, through Vite, because Node alone does not load its game data. */
-async function engine(): Promise<typeof import('../../src/core')> {
+const engine = () => load<typeof import('../../src/core')>('/src/core/index.ts')
+async function load<T>(path: string): Promise<T> {
   const vite = await createServer({ appType: 'custom', logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false } })
   try {
-    return (await vite.ssrLoadModule('/src/core/index.ts')) as typeof import('../../src/core')
+    return (await vite.ssrLoadModule(path)) as T
   } finally {
     await vite.close()
   }
@@ -187,6 +189,25 @@ test.describe('with a save', () => {
     await page.getByTestId('save-plain').click({ timeout: 30_000 })
     expect((await file).suggestedFilename()).toBe('NR0000.sl2')
     await expect(page.getByRole('heading', { name: 'Did the file arrive?' })).toBeVisible()
+  })
+
+  test('relics that the game does not find are pointed out, and repaired without an edit', async ({ page }) => {
+    const { bytes } = makeSave('made-up PC save', '--platform', 'pc')
+    const section = decrypt(bytes)[0]!
+    const { parse } = await load<typeof import('../../src/core/layout')>('/src/core/layout.ts')
+    const { entriesEnd, entries } = parse(section)
+    const last = entries.findLastIndex((e) => e.handle >>> 28 === 0xc)
+    section.writeUInt32LE(384 + last - 1, entriesEnd + 102)
+    const broken = Buffer.from(replaceSection(bytes, 0, section))
+    await page.goto('/')
+    await open(page, 'NR0000.co2', broken)
+    await expect(page.locator('#toast')).toContainText('1 relic in this save does nothing')
+    await page.locator('#bar').getByRole('button', { name: /^Save/ }).click()
+    await expect(page.getByTestId('lost')).toContainText('1 relic in this save was added')
+    const file = page.waitForEvent('download')
+    await page.getByTestId('download-save').click()
+    const fixed = await (await engine()).openSave(readFileSync(await (await file).path()))
+    expect(fixed.characters[0]!.unseen).toBe(0)
   })
 
   for (const [own, other, label] of [['sl2', 'co2', 'Seamless Co-op'], ['co2', 'sl2', 'The game']] as const)

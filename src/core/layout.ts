@@ -6,7 +6,8 @@
  *   0x00     size, then the version of the save data
  *   0x14     5120 item states of varying size: 8 bytes empty, 16 armor, 80 relic, 88 weapon
  *   + 0x94   the character's name, with sigs 64 bytes before it and murks 52 after
- *   + 0x5B8  item count, then 3065 inventory entries of 14 bytes
+ *   + 0x5B8  item count, then 3065 inventory entries of 14 bytes, with what is equipped right before it
+ *   + 0x66   the last inventory entry the game looks at, then the number the next item gets
  *   marker   10 heroes with 4 shared vessels each, 70 own vessels, 100 presets
  *
  * Item states vary in size, so everything after them moves when a relic is added or removed. The
@@ -51,6 +52,16 @@ export const RELIC = { id: 4, idAgain: 8, effects: 16, curses: 56 } as const
 export const ENTRY = { amount: 4, acquired: 8, favorite: 12, isNew: 13 } as const
 /** Offsets inside a preset. */
 export const PRESET = { used: 0, hero: 1, counter: 3, name: 4, vessel: 44, slots: 48, time: 72 } as const
+
+/** Bytes from the end of the entries. The game never looks at an entry behind the last one named here. */
+const BAG = { last: 102, next: 106 } as const
+/** Where the game speaks of an entry by its position, it counts this many places in front of the first. */
+const ENTRY_BASE = 384
+/** The hero being played, in bytes from the name. */
+const CURRENT_HERO = 38
+/** That hero's six relics, in bytes before the item count: the position of each entry, the relic ID, the handle. */
+const WORN = { entry: 308, id: 152, handle: 24 } as const
+const NOTHING = 0xffffffff
 
 const kindOf = (handle: number) => handle >>> 28
 
@@ -223,6 +234,64 @@ function parseOrThrow(b: Uint8Array): Layout {
 export const relicsInUse = (b: Uint8Array, l: Layout) => new Set([...l.vessels.map((v) => v.slotsAt), ...l.presets.map((p) => p.at + PRESET.slots)].flatMap((at) => readSlots(b, at)).filter(Boolean))
 
 export const countEntries = (l: Layout) => l.entries.filter((e) => e.handle).length
+
+const lastEntry = (l: Layout) => l.entries.findLastIndex((e) => e.handle)
+
+/** The last entry the game looks at, or -1 if that is not stored where it is expected. */
+function lastSeen(b: Uint8Array, l: Layout): number {
+  const last = u32(b, l.entriesEnd + BAG.last) - ENTRY_BASE
+  return last >= 0 && last < ENTRY_COUNT + 7 ? last : -1
+}
+
+/** Relics that the game does not find, because they lie behind the last entry it looks at. A vessel shows them, but they do nothing. */
+export function unseenRelics(b: Uint8Array, l: Layout): number {
+  const seen = lastSeen(b, l)
+  return seen < 0 ? 0 : l.entries.filter((e, i) => i > seen && kindOf(e.handle) === RELIC_KIND).length
+}
+
+/** Makes the game look as far as the inventory goes, and number new items after all others. */
+export function fitBag(b: Uint8Array, l: Layout, added: boolean, removed: boolean): void {
+  const seen = lastSeen(b, l)
+  if (seen < 0) {
+    if (added) throw unknown('the end of the inventory was not found, so new relics would not work in the game')
+    return
+  }
+  const last = lastEntry(l)
+  if (seen < last || (removed && last >= 0)) setU32(b, l.entriesEnd + BAG.last, last + ENTRY_BASE)
+  const next = l.entries.reduce((max, e) => Math.max(max, u32(b, e.at + ENTRY.acquired)), 0) + 1
+  if (u32(b, l.entriesEnd + BAG.next) < next) setU32(b, l.entriesEnd + BAG.next, next)
+}
+
+/**
+ * The hero whose relics the save also lists as worn right now, or -1 if that list is not what their vessel holds.
+ * The game keeps both the same, so an edit to one has to reach the other.
+ */
+export function wearer(b: Uint8Array, l: Layout): number {
+  const hero = u32(b, l.nameAt + CURRENT_HERO)
+  const at = l.heroes[hero]
+  if (!at) return -1
+  const vessel = l.vessels.find((v) => v.hero === hero && v.id === u32(b, at.vesselAt))
+  if (!vessel) return -1
+  const fits = readSlots(b, vessel.slotsAt).every((handle, i) => {
+    const entry = handle ? l.entries.findIndex((e) => e.handle === handle) + ENTRY_BASE : NOTHING
+    return u32(b, l.countAt - WORN.handle + i * 4) === handle && u32(b, l.countAt - WORN.entry + i * 4) === entry
+  })
+  return fits ? hero : -1
+}
+export function writeWorn(b: Uint8Array, l: Layout, hero: number): void {
+  const vessel = l.vessels.find((v) => v.hero === hero && v.id === u32(b, l.heroes[hero]!.vesselAt))!
+  readSlots(b, vessel.slotsAt).forEach((handle, i) => {
+    setU32(b, l.countAt - WORN.handle + i * 4, handle)
+    setU32(b, l.countAt - WORN.entry + i * 4, handle ? l.entries.findIndex((e) => e.handle === handle) + ENTRY_BASE : NOTHING)
+    setU32(b, l.countAt - WORN.id + i * 4, handle ? u32(b, l.relics.get(handle)!.state.at + RELIC.id) & 0xffffff : NOTHING)
+  })
+}
+
+/** Offset and size of what an edit of relics and loadouts may change apart from them. */
+export const followUps = (l: Layout): { worn: [number, number][]; bag: [number, number][] } => ({
+  worn: [WORN.entry, WORN.id, WORN.handle].map((x) => [l.countAt - x, 24]),
+  bag: [[l.entriesEnd + BAG.last, 8]],
+})
 
 /** Goods in the inventory, by the game's item ID. */
 export const goods = (l: Layout) => new Set(l.entries.filter((e) => kindOf(e.handle) === GOODS_KIND).map((e) => e.handle & 0xffffff))
