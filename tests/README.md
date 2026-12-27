@@ -16,6 +16,8 @@ pip install -r tests/reference/requirements.txt
 NIGHTREIGN_ORIGINAL=../original npm run test:save
 ```
 
+Three things differ on purpose, because the original leaves them stale: how far the game looks through the inventory, the number of the next item, and the list of relics worn right now. With the first one stale, a new relic at the end of the inventory shows in a vessel but does nothing in the game.
+
 Add `REAL_SAVE=/path/to/a/copy.sl2` to include a real save. It is only read, results show no contents, and CI refuses to run with it.
 
 ## What this does not prove

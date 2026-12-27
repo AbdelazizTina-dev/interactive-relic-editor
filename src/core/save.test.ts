@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { EFFECTS, MAX_RELICS, VESSELS, issues, openSave, settle } from '.'
 import type { Character, Relic, Slots } from '.'
-import { setU32 } from './bytes'
+import { setU32, u32 } from './bytes'
+import { openContainer } from './container'
+import { parse } from './layout'
 import { FAKE_STEAM_ID, SOME_RELICS, fakeSave, handleOf } from './test/fakeSave'
 import type { FakeOptions } from './test/fakeSave'
 
@@ -94,6 +96,55 @@ describe('writing', () => {
     }))
     expect(c.relics.map((r) => r.itemId)).toEqual([100, 1000, 109, 100])
     expect(c.heroes[0]!.loadouts[redVessel]).toEqual(first(c.relics[0]!.handle))
+  })
+
+  it('makes the game look as far as the new relics, and number the next item after them', async () => {
+    const bag = (bytes: Uint8Array) => {
+      const b = openContainer(bytes).character(0)
+      const l = parse(b)
+      return { b, l, last: u32(b, l.entriesEnd + 102) - 384, next: u32(b, l.entriesEnd + 106) }
+    }
+    const file = await openSave(fakeSave())
+    const c = file.read(0)
+    const out = await file.write([{ ...c, relics: [relic({ handle: -2 }), relic({}), ...c.relics] }])
+    const { b, l, last, next } = bag(out)
+    expect(last).toBe(l.entries.findLastIndex((e) => e.handle))
+    expect(next).toBe(1 + Math.max(...l.entries.map((e) => u32(b, e.at + 8))))
+    const again = await openSave(out)
+    const fewer = bag(await again.write([{ ...again.read(0), relics: c.relics }]))
+    expect(fewer.last).toBe(last - 2)
+    expect(fewer.next).toBe(next)
+  })
+
+  it('refuses to add a relic where the end of the inventory is not stored as expected, but still edits', async () => {
+    const file = await openSave(fakeSave({ tamper: (b) => setU32(b, parse(b).entriesEnd + 102, 7) }))
+    const c = file.read(0)
+    await expect(file.write([{ ...c, relics: [relic({}), ...c.relics] }])).rejects.toMatchObject({ code: 'unknown-version' })
+    await file.write([{ ...c, murks: 1 }])
+  })
+
+  it('mends relics that the game does not find, even without an edit', async () => {
+    const file = await openSave(fakeSave({ tamper: (b) => setU32(b, parse(b).entriesEnd + 102, 384 + 2) }))
+    expect(file.characters[0]!.unseen).toBe(2)
+    for (const edits of [[], [file.read(0)]]) {
+      const back = await openSave(await file.write(edits))
+      expect(back.characters[0]!.unseen).toBe(0)
+      expect(back.read(0)).toEqual(file.read(0))
+    }
+  })
+
+  it('keeps the relics worn right now in step with the vessel in use', async () => {
+    const file = await openSave(fakeSave())
+    const c = file.read(0)
+    const out = await file.write([{ ...withHero(c, { loadouts: { ...c.heroes[0]!.loadouts, [c.heroes[0]!.vessel]: first(-1) } }), relics: [relic({}), ...c.relics] }])
+    const b = openContainer(out).character(0)
+    const l = parse(b)
+    const worn = (before: number) => [0, 1, 2, 3, 4, 5].map((i) => u32(b, l.countAt - before + i * 4))
+    const none = Array(5).fill(0xffffffff)
+    const handle = (await openSave(out)).read(0).relics[0]!.handle
+    expect(worn(24)).toEqual([handle, 0, 0, 0, 0, 0])
+    expect(worn(308)).toEqual([384 + l.entries.findIndex((e) => e.handle === handle), ...none])
+    expect(worn(152)).toEqual([100, ...none])
   })
 
   it('moves a Steam ID over', async () => {

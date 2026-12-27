@@ -1,7 +1,7 @@
 /** The last check before an edited character leaves the engine: read it back, and compare all that should be untouched. */
 import { same } from './bytes'
 import { readCharacter } from './character'
-import { ENTRY, ENTRY_SIZE, RELIC, parse } from './layout'
+import { ENTRY, ENTRY_SIZE, RELIC, followUps, parse, unseenRelics } from './layout'
 import type { State } from './layout'
 import { SaveError } from './types'
 import type { Character, Slots } from './types'
@@ -17,6 +17,7 @@ export function verify(before: Uint8Array, after: Uint8Array, wanted: Character,
   if (before.length !== after.length) fail('size')
   sameMeaning(readCharacter(after, wanted.slot), wanted, real)
   sameSurroundings(before, after)
+  if (unseenRelics(after, parse(after))) fail('inventory')
 }
 
 function sameMeaning(got: Character, wanted: Character, real: ReadonlyMap<number, number>) {
@@ -56,13 +57,13 @@ function sameSurroundings(before: Uint8Array, after: Uint8Array) {
       part('relics', old.at, old.at + old.size, now.at, [[old.at + RELIC.id, 8], [old.at + RELIC.effects, 12], [old.at + RELIC.curses, 12]]) // prettier-ignore
     else if ((old.handle && !isRelic(old.handle)) || (now.handle && !isRelic(now.handle)) || (!old.handle && !now.handle)) part('other items', old.at, old.at + old.size, now.at)
   })
-  part('character', x.statesEnd, x.countAt, y.statesEnd, [[x.sigsAt, 4], [x.murksAt, 4]]) // prettier-ignore
+  part('character', x.statesEnd, x.countAt, y.statesEnd, [[x.sigsAt, 4], [x.murksAt, 4], ...followUps(x).worn]) // prettier-ignore
   x.entries.forEach((old, i) => {
     const now = y.entries[i]!
     if (old.handle === now.handle) part('inventory', old.at, old.at + ENTRY_SIZE, now.at, isRelic(old.handle) ? [[old.at + ENTRY.favorite, 2]] : [])
     else if ((old.handle && !isRelic(old.handle)) || (now.handle && !isRelic(now.handle))) fail('inventory')
   })
-  part('inventory', x.entriesEnd, x.heroesAt, y.entriesEnd)
+  part('inventory', x.entriesEnd, x.heroesAt, y.entriesEnd, followUps(x).bag)
   const end = before.length - TAIL
   part('end', x.presetsEnd, Math.min(end, end - (y.presetsEnd - x.presetsEnd)), y.presetsEnd)
   part('end', end, before.length, end)

@@ -19,6 +19,7 @@ EMPTY = 0xFFFFFFFF
 RELIC_PAD = bytes.fromhex("ffffffffffffffff000000ff0000000000000000ffffffffffffffff")
 LOADOUT_MAGIC = bytes.fromhex("C2000300002C000003000A000400460064000000")
 STATE_SLOTS, KEEP, ENTRY_SLOTS = 5120, 84, 3065
+PLAYED = 5  # hero number of the one being played
 CHUNK = 0x100000  # character data without its 4 byte size prefix
 PC_SIZES = [0x100030] * 10 + [0x60030, 0x240040, 0x400030, 0x200040]
 FAKE_STEAM_ID = 76561190000000001
@@ -114,11 +115,16 @@ def build_character(rng, data, roller, name, relic_count, preset_count, broken_r
     block = bytearray(0x5B8)
     block[:32] = name.encode("utf-16-le").ljust(32, b"\0")
     struct.pack_into("<I", block, 52, 56789)  # murks
+    struct.pack_into("<I", block, 38, PLAYED - 1)
     out += block + struct.pack("<I", len(entries))
     rng.shuffle(entries)
     rows = [struct.pack("<IIIBB", *e) for e in entries]
     out += b"".join(rows) + bytes(14 * (ENTRY_SLOTS - len(rows)))
-    out += rng.randbytes(0x232)
+    # The game looks no further than the last entry named here (counted from 384), and gives new items the next number.
+    after = bytearray(rng.randbytes(538))
+    after[:102] = bytes(102)
+    struct.pack_into("<II", after, 102, 384 + len(entries) - 1, max(e[2] for e in entries) + 1)
+    out += after
     # rng bytes could contain the marker by accident; they never do for the seeds in use
     out += LOADOUT_MAGIC
 
@@ -145,7 +151,16 @@ def build_character(rng, data, roller, name, relic_count, preset_count, broken_r
         for v in shared:
             out += struct.pack("<I6I", v, *fill(v))
     for v in sorted(v for v in data.vessels if data.vessels[v].hero_type != 11):
-        out += struct.pack("<I6I", int(v), *fill(v))
+        slots = fill(v)
+        out += struct.pack("<I6I", int(v), *slots)
+        if int(v) == current[PLAYED][0]:
+            # The relics worn right now are also listed before the item count: entry, relic ID, handle.
+            count_at = name_at + 0x5B8
+            places = {e[0]: 384 + i for i, e in enumerate(entries)}
+            ids = dict(relics)
+            struct.pack_into("<6I", out, count_at - 308, *(places.get(h, EMPTY) for h in slots))
+            struct.pack_into("<6I", out, count_at - 152, *(ids.get(h, EMPTY) for h in slots))
+            struct.pack_into("<6I", out, count_at - 24, *slots)
     out += bytes(4)
     made, seen = [], set()
     while len(made) < preset_count:

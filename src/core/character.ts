@@ -1,7 +1,7 @@
 /** Reads a character out of its data, and works an edited character back in. */
 import { same, setText, setU32, setU64, text, u32 } from './bytes'
 import { EFFECTS, HEROES, RELIC_TYPES, VESSELS, VESSEL_GOODS, noteUnknownEffect } from './data'
-import { EMPTY_EFFECT, ENTRY, NAME_CHARS, PRESET, PRESET_COUNT, PRESET_SIZE, RELIC, addRelic, checkLoadouts, countEntries, fileTime, goods, parse, readSlots, relicsInUse, removeRelic, writeSlots } from './layout'
+import { EMPTY_EFFECT, ENTRY, NAME_CHARS, PRESET, PRESET_COUNT, PRESET_SIZE, RELIC, addRelic, checkLoadouts, countEntries, fileTime, fitBag, goods, parse, readSlots, relicsInUse, removeRelic, unseenRelics, wearer, writeSlots, writeWorn } from './layout'
 import type { Layout } from './layout'
 import { verify } from './verify'
 import { presetRefusal, slotRefusal, sorted } from './rules'
@@ -83,6 +83,9 @@ export function readCharacter(b: Uint8Array, slot: number): Character {
   }
 }
 
+/** How many of a character's relics the game does not find. Earlier versions of this editor could leave them behind, and writing the character mends it. */
+export const unseen = (b: Uint8Array): number => unseenRelics(b, parse(b))
+
 /** An edit the website should not have let through. Nothing is written. */
 const refuse = (why: string) => new SaveError('verify', `${why} Nothing was saved.`)
 
@@ -161,7 +164,8 @@ function check(base: Character, edited: Character, relics: Relic[]) {
 }
 
 /**
- * The character's data with the edits in it. The same bytes come back when nothing changed.
+ * The character's data with the edits in it. The same bytes come back when nothing changed, unless the game
+ * does not find some of the relics: that is mended.
  * Works in a fixed order: deleted relics, changed ones, new ones, loadouts, presets.
  */
 export function writeCharacter(original: Uint8Array, edited: Character, now = Date.now()): Uint8Array {
@@ -172,6 +176,7 @@ export function writeCharacter(original: Uint8Array, edited: Character, now = Da
 
   let b: Uint8Array = original.slice()
   let l = parse(b)
+  const worn = wearer(b, l)
 
   const kept = new Set(relics.map((r) => r.handle))
   for (const { handle } of base.relics)
@@ -232,6 +237,13 @@ export function writeCharacter(original: Uint8Array, edited: Character, now = Da
   for (const h of writePresets(b, l, base, edited, mapped, now)) adjust.add(h)
   l = parse(b)
   for (const h of adjust) b[l.heroes[h]!.presetAt] = matchingPreset(b, l, h)
+
+  if (worn >= 0 && !same(b, original)) writeWorn(b, l, worn)
+  if (!same(b, original) || unseenRelics(b, l)) {
+    const added = relics.some((r) => r.handle < 0)
+    const removed = base.relics.some((r) => !kept.has(r.handle))
+    fitBag(b, l, added, removed)
+  }
 
   if (!same(b, original)) {
     // The original does these two on opening a save. Here they happen only to a character that was edited.

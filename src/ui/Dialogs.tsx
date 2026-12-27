@@ -50,6 +50,8 @@ function SaveDialog() {
   const [steam, setSteam] = useState(file.save?.steamId ?? '')
   const all = useMemo(() => Object.values(docs).map((d) => ({ d, x: compare(d.original, d.now) })), [docs])
   const dirty = all.filter((a) => a.x.count)
+  /** Relics in the opened file that the game does not find. Saving mends them, so it is allowed without a change. */
+  const lost = file.save?.characters.reduce((n, c) => n + c.unseen, 0) ?? 0
   const total = dirty.reduce((n, a) => n + a.x.count, 0)
   const still = !total ? '' : safe ? 'Your changes are also kept in this browser, so closing or reloading the page does not lose them.' : 'Do not close or reload this page: your changes are only here.'
   const unfinished = Object.values(docs).flatMap((d) => d.now.relics.filter((r) => !r.effects.some(Boolean) && !d.original.relics.includes(r)))
@@ -109,7 +111,7 @@ function SaveDialog() {
     }
   }
   return (
-    <Modal title={state === 'asking' ? 'Choose where to save it' : state === 'saved' ? 'Saved' : state === 'started' ? 'Did the file arrive?' : state === 'cancelled' ? 'Not saved yet' : total ? `Save ${plural(total, 'change')}` : swapped ? 'Save a copy' : 'Nothing changed yet'} className="saving">
+    <Modal title={state === 'asking' ? 'Choose where to save it' : state === 'saved' ? 'Saved' : state === 'started' ? 'Did the file arrive?' : state === 'cancelled' ? 'Not saved yet' : total ? `Save ${plural(total, 'change')}` : swapped ? 'Save a copy' : lost ? 'Repair this save' : 'Nothing changed yet'} className="saving">
       {state === 'asking' ? (
         <div className="steps" role="status">
           <p>
@@ -194,10 +196,15 @@ function SaveDialog() {
                   ))}
                 </div>
               )}
+              {lost > 0 && (
+                <p data-testid="lost">
+                  {plural(lost, 'relic')} in this save {lost === 1 ? 'was' : 'were'} added in a way the game does not notice, so {lost === 1 ? 'it does' : 'they do'} nothing when equipped. Saving repairs that.
+                </p>
+              )}
               {swapped && <Replaces name={name} kind={kind!} />}
               {unfinished.length > 0 && <p className="problem">{plural(unfinished.length, 'relic')} without any effect. Give each at least one effect, or delete it, before saving.</p>}
               <div className="acts">
-                <button className="go" data-testid="download-save" disabled={(!total && !resign && !swapped) || state === 'busy' || badSteam || unfinished.length > 0} onClick={() => void write()}>
+                <button className="go" data-testid="download-save" disabled={(!total && !resign && !swapped && !lost) || state === 'busy' || badSteam || unfinished.length > 0} onClick={() => void write()}>
                   {state === 'busy' ? 'Writing and checking…' : swapped ? `Save as ${name}` : 'Save edited file'}
                 </button>
                 <button data-testid="download-backup" onClick={() => void backup()}>

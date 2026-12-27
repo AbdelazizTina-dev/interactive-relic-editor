@@ -80,7 +80,13 @@ export function fakeCharacter({ relics = SOME_RELICS, presets = [], version = KN
     setU32(b, entry + 8, 100 + i)
     b[entry + 13] = 1
   })
-  at += 3065 * 14 + 40
+  // The last entry in use, counted from 384, and the number of the next item.
+  setU32(b, at + 3065 * 14 + 102, 384 + relics.length)
+  setU32(b, at + 3065 * 14 + 106, 100 + relics.length)
+  // Wylder is being played, with an empty vessel: no positions, no relic IDs, no handles.
+  b.fill(0xff, at - 4 - 308, at - 4 - 284)
+  b.fill(0xff, at - 4 - 152, at - 4 - 128)
+  at += 3065 * 14 + 558 - 20
   b.set([0xc2, 0, 3, 0, 0, 0x2c, 0, 0, 3, 0, 0x0a, 0, 4, 0, 0x46, 0, 0x64, 0, 0, 0], at)
   at += 20
   const all = [...VESSELS.values()]
